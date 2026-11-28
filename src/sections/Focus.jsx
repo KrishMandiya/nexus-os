@@ -58,6 +58,19 @@ function useAmbient() {
   return useSyncExternalStore(subscribeAmbient, getAmbientSnapshot)
 }
 
+function useViewport() {
+  const read = () => ({ w: window.innerWidth, h: window.innerHeight })
+  const [size, setSize] = useState(read)
+  useEffect(() => {
+    const onResize = () => setSize(read())
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+  return size
+}
+
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v))
+
 function TimerRing({ progress, phase, status, size = 320 }) {
   const stroke = 10
   const r = (size - stroke * 2 - 16) / 2
@@ -103,6 +116,7 @@ export default function Focus() {
   const toast = useToast()
   const f = useFocus()
   const ambient = useAmbient()
+  const viewport = useViewport()
   const [zen, setZen] = useState(false)
   const [isFullscreen, setIsFullscreen] = useState(false)
   const customMin = f.customMin || 25
@@ -182,10 +196,17 @@ export default function Focus() {
   const displaySec = f.mode === 'stopwatch' ? Math.floor(f.elapsedSec) : Math.ceil(f.remainingSec)
   const cycleDone = f.completedFocus % settings.longBreakEvery
   const running = f.status !== 'idle'
-  const weekMax = Math.max(30, ...stats.week.map((d) => d.mins))
+  // A focus phase that is still running counts live; it is saved as a session when it ends.
+  const liveSec = running && f.phase === 'focus' ? (f.mode === 'stopwatch' ? f.elapsedSec : f.focusedSec) : 0
+  const liveMin = Math.floor(liveSec / 60)
+  const todayMin = stats.todayMin + liveMin
+  const week = stats.week.map((d, i) => (i === stats.week.length - 1 ? { ...d, mins: d.mins + liveMin } : d))
+  const weekMin = stats.weekMin + liveMin
+  const weekMax = Math.max(30, ...week.map((d) => d.mins))
+  // Sized by both width and height so the controls under the ring always fit.
   const ringSize = zen
-    ? Math.min(420, Math.max(280, Math.round(Math.min(window.innerWidth, window.innerHeight) * 0.55)))
-    : Math.min(320, Math.max(200, window.innerWidth - (window.innerWidth < 1024 ? 320 : 640)))
+    ? clamp(Math.round(Math.min(viewport.w, viewport.h) * 0.55), 280, 420)
+    : clamp(Math.min(viewport.w - (viewport.w < 1024 ? 320 : 640), viewport.h - 400), 200, 320)
 
   const start = () => {
     const task = f.taskId ? taskMap.get(f.taskId) || { id: f.taskId, title: f.taskTitle } : null
@@ -236,7 +257,7 @@ export default function Focus() {
 
       <div className={cn('flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4 no-scrollbar sm:p-5 lg:flex-row lg:overflow-hidden', zen && 'items-center justify-center overflow-hidden p-0')}>
         {/* Stage */}
-        <div className="flex shrink-0 flex-col items-center justify-center gap-6 lg:min-h-0 lg:min-w-0 lg:flex-1 lg:shrink lg:overflow-y-auto lg:no-scrollbar">
+        <div className="flex shrink-0 flex-col items-center gap-6 py-1 [&>:first-child]:mt-auto [&>:last-child]:mb-auto lg:min-h-0 lg:min-w-0 lg:flex-1 lg:shrink lg:overflow-y-auto lg:no-scrollbar">
           {/* Mode selection (idle only) */}
           {!running && !zen && (
             <motion.div initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} className="flex flex-col items-center gap-3">
@@ -440,26 +461,26 @@ export default function Focus() {
                   <Target size={12} /> Daily target
                 </p>
                 <span className="font-mono text-2xs tabular-nums text-faint">
-                  {stats.todayMin}/{settings.dailyFocusTargetMin}m
+                  {todayMin}/{settings.dailyFocusTargetMin}m
                 </span>
               </div>
               <ProgressBar
                 className="mt-2.5"
-                value={settings.dailyFocusTargetMin ? (stats.todayMin / settings.dailyFocusTargetMin) * 100 : 0}
-                tone={stats.todayMin >= settings.dailyFocusTargetMin ? 'ok' : 'gradient'}
+                value={settings.dailyFocusTargetMin ? (todayMin / settings.dailyFocusTargetMin) * 100 : 0}
+                tone={todayMin >= settings.dailyFocusTargetMin ? 'ok' : 'gradient'}
               />
               <p className="mt-2 text-2xs text-faint">
-                {stats.todayMin >= settings.dailyFocusTargetMin
+                {todayMin >= settings.dailyFocusTargetMin
                   ? 'Target reached. Anything more is a bonus.'
-                  : `${formatMinutes(settings.dailyFocusTargetMin - stats.todayMin)} to go — adjust the target in Settings.`}
+                  : `${formatMinutes(settings.dailyFocusTargetMin - todayMin)} to go — adjust the target in Settings.`}
               </p>
             </Panel>
 
             <div className="grid grid-cols-3 gap-2">
               {[
-                { label: 'Today', value: formatMinutes(stats.todayMin) },
+                { label: 'Today', value: formatMinutes(todayMin) },
                 { label: 'Sessions', value: stats.todayCount },
-                { label: '7 days', value: formatMinutes(stats.weekMin) },
+                { label: '7 days', value: formatMinutes(weekMin) },
               ].map((s) => (
                 <Panel key={s.label} className="px-2 py-2.5 text-center">
                   <p className="font-mono text-base font-semibold tabular-nums text-ink">{s.value}</p>
@@ -471,7 +492,7 @@ export default function Focus() {
             <Panel className="p-4">
               <p className="text-2xs font-semibold uppercase tracking-[0.07em] text-muted">Last 7 days</p>
               <div className="mt-3 flex h-20 items-end justify-between gap-1.5">
-                {stats.week.map((d) => (
+                {week.map((d) => (
                   <div key={d.key} className="flex flex-1 flex-col items-center gap-1">
                     <div className="flex h-16 w-full items-end overflow-hidden rounded-md bg-sunken/60">
                       <motion.div
@@ -490,13 +511,29 @@ export default function Focus() {
 
             <Panel className="flex min-h-0 flex-1 flex-col p-4">
               <p className="text-2xs font-semibold uppercase tracking-[0.07em] text-muted">Session history</p>
-              {!sessions || sessions.length === 0 ? (
+              {!running && (!sessions || sessions.length === 0) ? (
                 <p className="mt-3 text-2xs leading-relaxed text-faint">
-                  Completed sessions appear here — stored locally, with exact start/end times and the task they belonged to.
+                  Completed sessions appear here, with exact start/end times and the task they belonged to.
                 </p>
               ) : (
                 <ul className="mt-2.5 space-y-1 overflow-y-auto pr-1">
-                  {sessions.slice(0, 24).map((s) => {
+                  {running && (
+                    <li className="flex items-center gap-2 rounded-lg border border-accent/30 bg-accent-soft px-2.5 py-1.5">
+                      <span className={cn('h-1.5 w-1.5 shrink-0 animate-pulse rounded-full', f.phase === 'focus' ? 'bg-accent' : 'bg-ok')} />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-2xs font-medium text-ink">
+                          {f.phase === 'focus' ? f.taskTitle || 'Focus session' : 'Break'}
+                        </p>
+                        <p className="font-mono text-[0.5625rem] tabular-nums text-faint">
+                          {f.phaseStartedAt ? formatTime(new Date(f.phaseStartedAt)) : ''} → {f.status === 'paused' ? 'paused' : 'now'}
+                        </p>
+                      </div>
+                      <span className="shrink-0 font-mono text-2xs tabular-nums text-accent">
+                        {formatClock(Math.floor(f.mode === 'stopwatch' ? f.elapsedSec : f.focusedSec))}
+                      </span>
+                    </li>
+                  )}
+                  {(sessions || []).slice(0, 24).map((s) => {
                     const task = s.taskId ? taskMap.get(s.taskId) : null
                     return (
                       <li key={s.id} className="flex items-center gap-2 rounded-lg bg-sunken/40 px-2.5 py-1.5">
