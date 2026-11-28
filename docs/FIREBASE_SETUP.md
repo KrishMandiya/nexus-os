@@ -75,6 +75,17 @@ npx firebase deploy --only hosting
 
 `firebase.json` serves `dist/` as a single-page app with security headers (Content-Security-Policy, X-Frame-Options, etc.) and correct caching for `sw.js` and hashed assets. If you add other Firebase products or third-party scripts, extend the CSP in `firebase.json`.
 
+## 8. App Check (recommended)
+
+App Check makes Auth and Firestore accept requests only from your real app, so a script copying the public config cannot burn your quota.
+
+1. Create a **reCAPTCHA v3** key at <https://www.google.com/recaptcha/admin/create>. Add the domains the app runs on: `localhost`, `<project-id>.web.app`, `<project-id>.firebaseapp.com` and any custom domain. You get a **site key** (public) and a **secret key** (private).
+2. Firebase console → App Check → Apps → your web app → **Register** → reCAPTCHA → paste the **secret key** → Save. The secret key goes nowhere else.
+3. Put the **site key** in `.env.local` as `VITE_APPCHECK_RECAPTCHA_SITE_KEY`, restart `npm run dev`, rebuild and redeploy.
+4. Use the app for a day, then open App Check → APIs. When almost all requests for Authentication and Cloud Firestore show as **verified**, click **Enforce** on both. Enforcing before the app sends tokens locks every user out.
+
+If reCAPTCHA cannot run (for example a strict ad blocker on localhost), register a debug token under App Check → Apps → ⋮ → Manage debug tokens and set `VITE_APPCHECK_DEBUG_TOKEN` in `.env.local`. It is only used in development builds.
+
 ## Verifying the rules
 
 ```bash

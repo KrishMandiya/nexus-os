@@ -1,4 +1,5 @@
 import { initializeApp } from 'firebase/app'
+import { ReCaptchaV3Provider, initializeAppCheck } from 'firebase/app-check'
 import { browserLocalPersistence, connectAuthEmulator, getAuth, setPersistence } from 'firebase/auth'
 import { connectFirestoreEmulator, initializeFirestore, memoryLocalCache } from 'firebase/firestore'
 
@@ -30,12 +31,27 @@ export const firebaseEnabled = Boolean(config.apiKey && config.authDomain && con
 export const googleSignInEnabled = firebaseEnabled && env.VITE_ENABLE_GOOGLE_SIGN_IN === 'true'
 export const usingEmulators = firebaseEnabled && env.VITE_USE_FIREBASE_EMULATORS === 'true'
 
+/**
+ * App Check proves requests come from this app (via reCAPTCHA v3), so a script
+ * holding the public config cannot use your Auth or Firestore quota once
+ * App Check is enforced in the console. Off unless a site key is configured;
+ * never used with the emulators.
+ */
+function setUpAppCheck(firebaseApp) {
+  const siteKey = env.VITE_APPCHECK_RECAPTCHA_SITE_KEY
+  if (!siteKey || usingEmulators) return
+  // Local development only: a debug token registered in the console stands in for reCAPTCHA.
+  if (env.DEV && env.VITE_APPCHECK_DEBUG_TOKEN) self.FIREBASE_APPCHECK_DEBUG_TOKEN = env.VITE_APPCHECK_DEBUG_TOKEN
+  initializeAppCheck(firebaseApp, { provider: new ReCaptchaV3Provider(siteKey), isTokenAutoRefreshEnabled: true })
+}
+
 let app = null
 let auth = null
 let firestore = null
 
 if (firebaseEnabled) {
   app = initializeApp(config)
+  setUpAppCheck(app)
   auth = getAuth(app)
   // Keep the session across reloads and browser restarts on this device.
   setPersistence(auth, browserLocalPersistence).catch((err) => {
