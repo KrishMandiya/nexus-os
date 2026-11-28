@@ -434,7 +434,7 @@ function HabitDetail({ habit, logs, allHabits, onNavigate }) {
         </div>
       </Panel>
 
-      <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr]">
+      <div className="grid gap-4 lg:grid-cols-[1.4fr_1fr] [&>*]:min-w-0">
         <Panel className="p-4">
           <div className="flex items-center justify-between gap-2">
             <Button variant="ghost" size="icon" aria-label="Previous month" onClick={() => shiftMonth(-1)}>

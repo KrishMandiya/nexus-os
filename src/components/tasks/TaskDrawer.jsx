@@ -111,8 +111,7 @@ export function TaskDrawerProvider({ children, navigate }) {
     if (!task) return
     setMenuOpen(false)
     close()
-    window.dispatchEvent(new CustomEvent('nexus:schedule-task', { detail: task.id }))
-    navigate?.('planner')
+    navigate?.('planner', `schedule:${task.id}`)
   }
 
   const remove = async () => {

@@ -2,7 +2,7 @@ import { AlertTriangle, CalendarDays, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { addBlock, updateBlock } from '../../lib/db.js'
 import { minutesFromTimeInput } from '../../lib/date.js'
-import { blocksForDate, conflictsWith, formatMin, minToTime, snap } from '../../lib/planner.js'
+import { conflictsWith, blocksForDate, estimateOf, formatMin, minToTime, remainingMinutes, snap } from '../../lib/planner.js'
 import { Button } from '../ui/Button.jsx'
 import { Field, Input, SegmentedControl, Select, Textarea } from '../ui/Field.jsx'
 import { Modal } from '../ui/Modal.jsx'
@@ -40,6 +40,10 @@ export default function BlockForm({ open, onClose, block, defaults, tasks = [], 
       })
     } else {
       const startMin = snap(defaults?.startMin ?? 9 * 60, 15)
+      // A preselected task gets its remaining minutes for that day (estimate, 30m default), within the day.
+      const task = defaults?.taskId ? tasks.find((t) => t.id === defaults.taskId) : null
+      const wanted = task ? remainingMinutes(task, blocks, defaults.date) || estimateOf(task) : 30
+      const duration = Math.max(5, Math.min(Math.round(wanted / 5) * 5, 1440 - startMin))
       setForm({
         kind: defaults?.kind || 'commitment',
         taskId: defaults?.taskId ?? '',
@@ -47,10 +51,12 @@ export default function BlockForm({ open, onClose, block, defaults, tasks = [], 
         notes: '',
         date: defaults?.date,
         startMin,
-        endMin: startMin + 30,
+        endMin: startMin + duration,
         repeat: '',
       })
     }
+    // Initialise once per opening; later task/block list updates must not reset the form.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, block, defaults])
 
   const schedulableTasks = useMemo(
@@ -59,9 +65,10 @@ export default function BlockForm({ open, onClose, block, defaults, tasks = [], 
         (t) =>
           t.status === 'active' &&
           !t.parentId &&
-          (t.id === block?.taskId || !blocksForDate(blocks, form?.date).some((b) => b.kind === 'task' && b.taskId === t.id)),
+          // Keep the task being edited or requested; otherwise only tasks with time still unscheduled that day.
+          (t.id === block?.taskId || t.id === defaults?.taskId || (form?.date && remainingMinutes(t, blocks, form.date) > 0)),
       ),
-    [tasks, blocks, form?.date, block],
+    [tasks, blocks, form?.date, block, defaults?.taskId],
   )
 
   if (!open || !form) return null
@@ -134,7 +141,7 @@ export default function BlockForm({ open, onClose, block, defaults, tasks = [], 
       size="md"
       icon={CalendarDays}
       title={block?.id ? 'Edit time block' : 'New time block'}
-      subtitle="Blocks live in your local database. Nothing here overwrites other blocks silently."
+      subtitle="Overlapping blocks are flagged and never overwritten silently."
       footer={
         <>
           {block?.id && onDelete && (

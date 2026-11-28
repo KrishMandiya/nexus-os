@@ -220,7 +220,7 @@ export default function HabitForm({ open, onClose, habit, categories = [], onSav
                         key={d}
                         type="button"
                         aria-pressed={on}
-                        onClick={() => set({ days: on ? form.days.filter((x) => x !== d) : [...form.days, d] })}
+                        onClick={() => setForm((p) => ({ ...p, days: p.days.includes(d) ? p.days.filter((x) => x !== d) : [...p.days, d] }))}
                         className={cn('h-8 min-w-[2.75rem] rounded-lg border px-2 text-2xs font-medium transition-colors', on ? 'border-accent/45 bg-accent-soft text-accent' : 'hairline text-muted hover:text-ink')}
                       >
                         {label}

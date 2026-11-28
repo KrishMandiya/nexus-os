@@ -34,6 +34,18 @@ describe('tasks', () => {
   })
 })
 
+describe('tasks — repeating', () => {
+  it('a repeating task is never overdue and does not count as "due" in the completion rate', () => {
+    const tasks = [
+      { id: 'r', status: 'active', due: '2026-11-20', recurrence: { freq: 'daily', interval: 1 }, createdAt: at('2026-11-01') },
+      { id: 'o', status: 'active', due: '2026-11-27', createdAt: at('2026-11-01') },
+    ]
+    const s = taskStats(tasks, { from: '2026-11-22', to: TODAY }, TODAY)
+    expect(s.overdue).toBe(1)
+    expect(s.dueCount).toBe(1)
+  })
+})
+
 describe('focus', () => {
   it('excludes breaks and computes consistency over the range', () => {
     const sessions = [session('2026-11-27', 9, 50), session('2026-11-28', 9, 25), session('2026-11-28', 11, 5, { kind: 'break' })]

@@ -48,6 +48,7 @@ import { ConfirmDialog, Modal } from '../components/ui/Modal.jsx'
 import BlockForm from '../components/planner/BlockForm.jsx'
 import AutoPlanModal from '../components/planner/AutoPlanModal.jsx'
 import { useTaskDrawer } from '../components/tasks/TaskDrawer.jsx'
+import { navigate } from '../lib/router.js'
 
 const HOUR_PX = 52
 const MIN_BLOCK_PX = 26
@@ -82,7 +83,7 @@ function layoutLanes(effective) {
   return out
 }
 
-export default function Planner({ onNavigate }) {
+export default function Planner({ param, onNavigate }) {
   const { settings, setSetting } = useSettings()
   const toast = useToast()
   const drawer = useTaskDrawer()
@@ -444,17 +445,18 @@ export default function Planner({ onNavigate }) {
     onNavigate?.('focus')
   }
 
-  // "Schedule" from the task drawer lands here with the task preselected.
+  // "Schedule" from the task drawer arrives as #/planner/schedule:<taskId>.
+  // The request travels in the URL so it survives this section loading lazily.
   useEffect(() => {
-    const onSchedule = (e) => {
-      const id = e.detail
-      setEditing(null)
-      setDefaults({ date, kind: 'task', taskId: id, startMin: Math.max(bounds.start, snap(nowMin ?? bounds.start + 9 * 60, 15)) })
-      setFormOpen(true)
-    }
-    window.addEventListener('nexus:schedule-task', onSchedule)
-    return () => window.removeEventListener('nexus:schedule-task', onSchedule)
-  }, [date, bounds.start, nowMin])
+    if (!param?.startsWith('schedule:')) return
+    const taskId = param.slice('schedule:'.length)
+    setEditing(null)
+    setDefaults({ date, kind: 'task', taskId, startMin: Math.max(bounds.start, Math.min(snap((nowMin ?? 9 * 60) + 15, 15), bounds.end - 30)) })
+    setFormOpen(true)
+    navigate('planner', null, { replace: true })
+    // Only react to a new request, not to clock or view changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [param])
 
   if (!blocks || !tasks || !effective || !laidOut || !summary || !unscheduled) {
     return (

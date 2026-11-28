@@ -364,7 +364,7 @@ function GoalDetail({ goal, milestones, tasks, logs, goals, onNavigate }) {
         )}
       </Panel>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-4 lg:grid-cols-2 [&>*]:min-w-0">
         <Panel>
           <PanelHeader title="Milestones" subtitle={ms.length ? `${ms.filter((m) => m.done).length} of ${ms.length} complete` : 'Break the goal into achievable steps'} icon={Flag} />
           <div className="space-y-1.5 px-3 pb-3 pt-2">
@@ -488,7 +488,7 @@ function GoalDetail({ goal, milestones, tasks, logs, goals, onNavigate }) {
             <li key={l.id} className="flex flex-wrap items-baseline gap-x-2 text-2xs">
               <span className="w-32 shrink-0 font-mono text-[0.625rem] tabular-nums text-faint">{new Date(l.at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
               <span className="text-muted">{LOG_LABEL[l.kind] || l.kind}</span>
-              {l.label && l.kind !== 'status' && <span className="truncate text-ink">{l.label}</span>}
+              {l.label && !['status', 'metric', 'progress'].includes(l.kind) && <span className="truncate text-ink">{l.label}</span>}
               {(l.kind === 'status' || l.kind === 'metric' || l.kind === 'progress') && l.from !== undefined && (
                 <span className="font-mono text-ink">
                   {String(l.from)} → {String(l.to)}

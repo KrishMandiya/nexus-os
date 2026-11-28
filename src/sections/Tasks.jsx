@@ -301,8 +301,8 @@ export default function Tasks({ onQuickAdd }) {
         title="Delete this task?"
         message={
           pendingDelete?.subtaskIds?.length
-            ? `"${pendingDelete.title}" and its ${pendingDelete.subtaskIds.length} subtask(s) will be permanently removed from your local database. This cannot be undone.`
-            : `"${pendingDelete?.title}" will be permanently removed from your local database. This cannot be undone.`
+            ? `"${pendingDelete.title}" and its ${pendingDelete.subtaskIds.length} subtask(s) will be permanently deleted on every device, along with their planner blocks. This cannot be undone.`
+            : `"${pendingDelete?.title}" will be permanently deleted on every device, along with its planner blocks. This cannot be undone.`
         }
         confirmLabel={
           <span className="inline-flex items-center gap-1.5">

@@ -71,7 +71,7 @@ export default function Journal({ param, onNavigate }) {
   const filtersActive = query || mood !== 'all' || tag !== 'all' || from || to
 
   return (
-    <div className="mx-auto grid max-w-6xl gap-4 p-4 sm:p-5 lg:grid-cols-[20rem_1fr]">
+    <div className="mx-auto grid max-w-6xl gap-4 p-4 sm:p-5 lg:grid-cols-[20rem_1fr] [&>*]:min-w-0">
       <aside className="space-y-3">
         <div className="flex items-center justify-between gap-2">
           <SegmentedControl

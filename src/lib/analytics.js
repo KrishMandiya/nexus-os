@@ -57,10 +57,11 @@ export function taskStats(tasks, range, today = todayKey()) {
   const top = tasks.filter((t) => !t.parentId && t.status !== 'archived')
   const completed = top.filter((t) => t.status === 'done' && t.completedAt && inRange(keyOf(t.completedAt), range))
   const created = top.filter((t) => t.createdAt && inRange(keyOf(t.createdAt), range))
-  const dueInRange = top.filter((t) => t.due && inRange(t.due, range) && t.due <= today)
+  // A repeating task's due date is only its series anchor, so it never counts as due or overdue.
+  const dueInRange = top.filter((t) => !t.recurrence?.freq && t.due && inRange(t.due, range) && t.due <= today)
   const dueDone = dueInRange.filter((t) => t.status === 'done')
   const pending = top.filter((t) => t.status === 'active')
-  const overdue = pending.filter((t) => t.due && t.due < today)
+  const overdue = pending.filter((t) => !t.recurrence?.freq && t.due && t.due < today)
   return {
     completed: completed.length,
     created: created.length,
