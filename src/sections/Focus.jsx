@@ -32,6 +32,7 @@ import {
   useFocus,
 } from '../lib/focus.js'
 import { SOUNDS, getAmbientSnapshot, playAmbient, setAmbientVolume, subscribeAmbient, toggleAmbient } from '../lib/audio.js'
+import { HISTORY_DAYS, groupSessionsByDay } from '../lib/sessions.js'
 import { cn, formatClock, formatMinutes } from '../lib/utils.js'
 import { useSettings } from '../store/SettingsContext.jsx'
 import { useToast } from '../store/ToastContext.jsx'
@@ -124,8 +125,8 @@ export default function Focus() {
   const [notifyPermission, setNotifyPermission] = useState(() => (typeof Notification === 'undefined' ? 'unsupported' : Notification.permission))
   const shellRef = useRef(null)
 
-  // Enough history for the 7-day chart even on heavy days.
-  const sessions = useLiveQuery(() => db.focusSessions.where('endedAt').above(Date.now() - 8 * 86400000).reverse().sortBy('endedAt'), [])
+  // The last 30 days: feeds the 7-day stats and the date-wise history.
+  const sessions = useLiveQuery(() => db.focusSessions.where('endedAt').above(Date.now() - (HISTORY_DAYS + 1) * 86400000).toArray(), [])
   // All tasks (not only active) so history can still name tasks completed since.
   const tasks = useLiveQuery(() => db.tasks.toArray(), [])
 
@@ -203,6 +204,15 @@ export default function Focus() {
   const week = stats.week.map((d, i) => (i === stats.week.length - 1 ? { ...d, mins: d.mins + liveMin } : d))
   const weekMin = stats.weekMin + liveMin
   const weekMax = Math.max(30, ...week.map((d) => d.mins))
+  // Date-wise history; a running phase sits at the top of Today and counts in its total.
+  const history = useMemo(() => {
+    const today = todayKey()
+    const days = groupSessionsByDay(sessions || [], today)
+    if (!running) return days
+    if (days[0]?.key !== today) days.unshift({ key: today, label: 'Today', sessions: [], focusSec: 0, focusCount: 0 })
+    days[0] = { ...days[0], live: true, focusSec: days[0].focusSec + liveMin * 60 }
+    return days
+  }, [sessions, running, liveMin])
   // Sized by both width and height so the controls under the ring always fit.
   const ringSize = zen
     ? clamp(Math.round(Math.min(viewport.w, viewport.h) * 0.55), 280, 420)
@@ -509,50 +519,61 @@ export default function Focus() {
               </div>
             </Panel>
 
-            <Panel className="flex min-h-0 flex-1 flex-col p-4">
+            <Panel className="flex max-h-[32rem] min-h-[20rem] flex-1 flex-col p-4 lg:max-h-none">
               <p className="text-2xs font-semibold uppercase tracking-[0.07em] text-muted">Session history</p>
-              {!running && (!sessions || sessions.length === 0) ? (
+              {history.length === 0 ? (
                 <p className="mt-3 text-2xs leading-relaxed text-faint">
-                  Completed sessions appear here, with exact start/end times and the task they belonged to.
+                  Finished sessions appear here, grouped by day, with start/end times and the task they belonged to.
                 </p>
               ) : (
-                <ul className="mt-2.5 space-y-1 overflow-y-auto pr-1">
-                  {running && (
-                    <li className="flex items-center gap-2 rounded-lg border border-accent/30 bg-accent-soft px-2.5 py-1.5">
-                      <span className={cn('h-1.5 w-1.5 shrink-0 animate-pulse rounded-full', f.phase === 'focus' ? 'bg-accent' : 'bg-ok')} />
-                      <div className="min-w-0 flex-1">
-                        <p className="truncate text-2xs font-medium text-ink">
-                          {f.phase === 'focus' ? f.taskTitle || 'Focus session' : 'Break'}
-                        </p>
-                        <p className="font-mono text-[0.5625rem] tabular-nums text-faint">
-                          {f.phaseStartedAt ? formatTime(new Date(f.phaseStartedAt)) : ''} → {f.status === 'paused' ? 'paused' : 'now'}
-                        </p>
-                      </div>
-                      <span className="shrink-0 font-mono text-2xs tabular-nums text-accent">
-                        {formatClock(Math.floor(f.mode === 'stopwatch' ? f.elapsedSec : f.focusedSec))}
-                      </span>
-                    </li>
-                  )}
-                  {(sessions || []).slice(0, 24).map((s) => {
-                    const task = s.taskId ? taskMap.get(s.taskId) : null
-                    return (
-                      <li key={s.id} className="flex items-center gap-2 rounded-lg bg-sunken/40 px-2.5 py-1.5">
-                        <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', s.kind === 'break' ? 'bg-ok' : 'bg-accent')} />
-                        <div className="min-w-0 flex-1">
-                          <p className="truncate text-2xs font-medium text-ink">
-                            {s.kind === 'break' ? 'Break' : task?.title || (s.taskId ? 'Deleted task' : 'Focus session')}
-                          </p>
-                          <p className="font-mono text-[0.5625rem] tabular-nums text-faint">
-                            {formatTime(new Date(s.startedAt))} → {formatTime(new Date(s.endedAt))}
-                          </p>
-                        </div>
-                        <span className="shrink-0 font-mono text-2xs tabular-nums text-muted">
-                          {(s.seconds || 0) < 60 ? `${s.seconds || 0}s` : formatMinutes((s.seconds || 0) / 60)}
+                <div className="mt-2.5 min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
+                  {history.map((day) => (
+                    <section key={day.key} aria-label={day.label}>
+                      <div className="sticky top-0 z-10 flex items-baseline justify-between gap-2 bg-surface pb-1.5">
+                        <h3 className="text-2xs font-semibold text-ink">{day.label}</h3>
+                        <span className="font-mono text-[0.5625rem] tabular-nums text-faint">
+                          {formatMinutes(day.focusSec / 60)} · {day.focusCount} session{day.focusCount === 1 ? '' : 's'}
                         </span>
-                      </li>
-                    )
-                  })}
-                </ul>
+                      </div>
+                      <ul className="space-y-1">
+                        {day.live && (
+                          <li className="flex items-center gap-2 rounded-lg border border-accent/30 bg-accent-soft px-2.5 py-1.5">
+                            <span className={cn('h-1.5 w-1.5 shrink-0 animate-pulse rounded-full', f.phase === 'focus' ? 'bg-accent' : 'bg-ok')} />
+                            <div className="min-w-0 flex-1">
+                              <p className="truncate text-2xs font-medium text-ink">{f.phase === 'focus' ? f.taskTitle || 'Focus session' : 'Break'}</p>
+                              <p className="font-mono text-[0.5625rem] tabular-nums text-faint">
+                                {f.phaseStartedAt ? formatTime(new Date(f.phaseStartedAt)) : ''} → {f.status === 'paused' ? 'paused' : 'now'}
+                              </p>
+                            </div>
+                            <span className="shrink-0 font-mono text-2xs tabular-nums text-accent">
+                              {formatClock(Math.floor(f.mode === 'stopwatch' ? f.elapsedSec : f.focusedSec))}
+                            </span>
+                          </li>
+                        )}
+                        {day.sessions.map((s) => {
+                          const isBreak = s.kind === 'break'
+                          const task = s.taskId ? taskMap.get(s.taskId) : null
+                          return (
+                            <li key={s.id} className={cn('flex items-center gap-2 rounded-lg bg-sunken/40 px-2.5 py-1.5', isBreak && 'opacity-60')}>
+                              <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', isBreak ? 'bg-ok' : 'bg-accent')} />
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-2xs font-medium text-ink">
+                                  {isBreak ? 'Break' : task?.title || (s.taskId ? 'Deleted task' : 'Focus session')}
+                                </p>
+                                <p className="font-mono text-[0.5625rem] tabular-nums text-faint">
+                                  {formatTime(new Date(s.startedAt))} → {formatTime(new Date(s.endedAt))}
+                                </p>
+                              </div>
+                              <span className="shrink-0 font-mono text-2xs tabular-nums text-muted">
+                                {(s.seconds || 0) < 60 ? `${s.seconds || 0}s` : formatMinutes((s.seconds || 0) / 60)}
+                              </span>
+                            </li>
+                          )
+                        })}
+                      </ul>
+                    </section>
+                  ))}
+                </div>
               )}
             </Panel>
           </div>
