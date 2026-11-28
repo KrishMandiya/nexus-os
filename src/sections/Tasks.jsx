@@ -4,7 +4,12 @@ import { CheckSquare, Filter, ListTree, Plus, Search, SlidersHorizontal, Trash2 
 import { useMemo, useState } from 'react'
 import { db, deleteTask, setTaskDone, updateTask } from '../lib/db.js'
 import { addDaysKey, dueLabel, todayKey } from '../lib/date.js'
-import { PRIORITY_META, sortByPriority } from '../lib/tasks.js'
+import { PRIORITY_META, isTaskDone, sortByPriority } from '../lib/tasks.js'
+import { taskOccursOn } from '../lib/planner.js'
+
+// "Due": open one-off tasks due today or earlier, and repeating tasks that occur today and are not done yet.
+const isDueNow = (t, today) =>
+  t.status === 'active' && (t.recurrence?.freq ? taskOccursOn(t, today) && !(t.doneDates || []).includes(today) : Boolean(t.due) && t.due <= today)
 import { cn } from '../lib/utils.js'
 import { useToast } from '../store/ToastContext.jsx'
 import { EmptyState } from '../components/ui/Display.jsx'
@@ -48,7 +53,7 @@ export default function Tasks({ onQuickAdd }) {
     return {
       all: parents.filter((t) => t.status !== 'archived').length,
       active: parents.filter((t) => t.status === 'active').length,
-      today: parents.filter((t) => t.status === 'active' && t.due && t.due <= today).length,
+      today: parents.filter((t) => isDueNow(t, today)).length,
       done: parents.filter((t) => t.status === 'done').length,
     }
   }, [data, today])
@@ -60,7 +65,7 @@ export default function Tasks({ onQuickAdd }) {
 
     if (filter === 'active') list = list.filter((t) => t.status === 'active')
     if (filter === 'done') list = list.filter((t) => t.status === 'done')
-    if (filter === 'today') list = list.filter((t) => t.status === 'active' && t.due && t.due <= today)
+    if (filter === 'today') list = list.filter((t) => isDueNow(t, today))
     if (priority !== 'all') list = list.filter((t) => t.priority === priority)
     if (category !== 'all') list = list.filter((t) => t.category === category)
     if (q) {
@@ -97,7 +102,7 @@ export default function Tasks({ onQuickAdd }) {
   }
 
   const toggle = async (task) => {
-    const done = task.status !== 'done'
+    const done = !isTaskDone(task)
     await setTaskDone(task.id, done)
     if (done) toast.success('Task completed', { description: task.title })
   }

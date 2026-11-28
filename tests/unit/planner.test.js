@@ -8,6 +8,7 @@ import {
   findConflicts,
   freeSlots,
   planRange,
+  remainingWorkMinutes,
   taskOccursOn,
 } from '../../src/lib/planner.js'
 
@@ -132,6 +133,34 @@ describe('auto plan', () => {
     const tasks = [task({ due: DAY, estimateMinutes: 90 }), task({ due: DAY, estimateMinutes: 90 })]
     const plan = planRange({ startKey: DAY, days: 1, tasks, blocks: [], settings: SETTINGS, fromMin: 540 })
     expect(plan.days[0].breaks.length).toBeGreaterThan(0)
+  })
+})
+
+describe('repeating tasks', () => {
+  // Weekday task first due Monday 2026-11-23, 20 minutes per occurrence.
+  const inbox = () => task({ id: 'inbox', due: '2026-11-23', estimateMinutes: 20, recurrence: { freq: 'weekdays', interval: 1 } })
+
+  it('leaves the unscheduled list once that day is scheduled, and only for that day', () => {
+    const t = inbox()
+    const blocks = [block({ kind: 'task', taskId: 'inbox', date: DAY, startMin: 600, endMin: 620 })]
+    expect(candidateTasks([t], blocks, DAY)).toHaveLength(0)
+    expect(candidateTasks([t], blocks, '2026-12-01')).toHaveLength(1)
+  })
+
+  it('counts only the remaining minutes of a partly scheduled occurrence', () => {
+    const t = task({ id: 'r', due: '2026-11-23', estimateMinutes: 60, recurrence: { freq: 'daily', interval: 1 } })
+    const blocks = [block({ kind: 'task', taskId: 'r', date: DAY, startMin: 600, endMin: 630 })]
+    expect(remainingWorkMinutes([t], blocks, DAY)).toBe(30)
+    expect(remainingWorkMinutes([t], blocks, '2026-12-01')).toBe(60)
+  })
+
+  it('Auto Plan schedules every occurrence in the horizon, skipping days already scheduled', () => {
+    const t = inbox()
+    const blocks = [block({ kind: 'task', taskId: 'inbox', date: '2026-12-01', startMin: 600, endMin: 620 })]
+    const plan = planRange({ startKey: DAY, days: 3, tasks: [t], blocks, settings: SETTINGS, fromMin: 540 })
+    const days = placementsOf(plan).filter((p) => p.taskId === 'inbox').map((p) => p.date)
+    expect(days).toEqual([DAY, '2026-12-02'])
+    expect(plan.unplaced).toHaveLength(0)
   })
 })
 

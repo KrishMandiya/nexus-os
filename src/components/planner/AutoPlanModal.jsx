@@ -134,10 +134,13 @@ export default function AutoPlanModal({ open, onClose, plan, onApplied, onReplan
             </p>
             <ul className="space-y-1.5">
               {plan.unplaced.map((u) => (
-                <li key={u.task.id} className="flex items-start gap-2.5 rounded-xl border hairline bg-sunken/40 px-3 py-2.5">
+                <li key={`${u.task.id}-${u.date || ''}`} className="flex items-start gap-2.5 rounded-xl border hairline bg-sunken/40 px-3 py-2.5">
                   <CalendarClock size={14} className="mt-0.5 shrink-0 text-faint" />
                   <div className="min-w-0">
-                    <p className="truncate text-2xs font-medium text-ink">{u.task.title}</p>
+                    <p className="truncate text-2xs font-medium text-ink">
+                      {u.task.title}
+                      {u.date && <span className="ml-1.5 font-normal text-faint">· {formatLongDate(parseKey(u.date))}</span>}
+                    </p>
                     <p className="mt-0.5 text-2xs leading-relaxed text-muted">{u.reason}</p>
                   </div>
                 </li>

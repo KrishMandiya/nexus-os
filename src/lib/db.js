@@ -1,6 +1,7 @@
 import Dexie from 'dexie'
 import { installOutbox } from './sync/outbox.js'
 import { uid } from './utils.js'
+import { todayKey } from './date.js'
 
 /**
  * Local database (IndexedDB via Dexie).
@@ -251,10 +252,21 @@ export async function deleteTask(id) {
   })
 }
 
-export async function setTaskDone(id, done) {
+/**
+ * Completes or reopens a task. For a repeating task only the occurrence on
+ * `onDate` (default today) is ticked — the series itself stays active.
+ */
+export async function setTaskDone(id, done, onDate = todayKey()) {
   const task = await db.tasks.get(id)
   if (!task) return
   await db.transaction('rw', db.tasks, db.goalLogs, async () => {
+    if (task.recurrence?.freq) {
+      const dates = new Set(task.doneDates || [])
+      if (done) dates.add(onDate)
+      else dates.delete(onDate)
+      await db.tasks.update(id, { doneDates: [...dates].sort() })
+      return
+    }
     await db.tasks.update(id, done ? { status: 'done', completedAt: Date.now() } : { status: 'active', completedAt: null })
     if (task.goalId) {
       await db.goalLogs.add({

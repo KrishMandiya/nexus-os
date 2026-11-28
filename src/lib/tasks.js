@@ -1,5 +1,15 @@
 import { habitsForToday, isDayDone, logsByDate } from './habits.js'
 import { dateKey, diffDays, lastNDays, startOfWeek, todayKey } from './date.js'
+import { taskOccursOn } from './planner.js'
+
+// A repeating task's due date is only the anchor of its series: it is never
+// "overdue" and shows up on the days it occurs, until done for that day.
+const isRecurring = (t) => Boolean(t.recurrence?.freq)
+
+/** Done-ness as the user sees it: a repeating task is "done" when today's occurrence is ticked. */
+export function isTaskDone(t, today = todayKey()) {
+  return isRecurring(t) ? (t.doneDates || []).includes(today) : t.status === 'done'
+}
 
 export const PRIORITY_META = {
   urgent: { label: 'Urgent', tone: 'danger', rank: 4 },
@@ -20,6 +30,7 @@ export function isDoneOn(t, key) {
 /** Tasks that belong to "today": due today, overdue and still open, or completed today. */
 export function todaysTasks(tasks, today = todayKey()) {
   return tasks.filter((t) => {
+    if (isRecurring(t)) return isActive(t) && taskOccursOn(t, today) && !(t.doneDates || []).includes(today)
     if (isDoneOn(t, today)) return true
     if (!t.due) return false
     return diffDays(t.due, today) <= 0 && isActive(t)
@@ -126,13 +137,13 @@ export function weekProgress(tasks, today = todayKey(), weekStartsMonday = true)
 
 export function upcomingDeadlines(tasks, withinDays = 14, today = todayKey()) {
   return tasks
-    .filter((t) => isActive(t) && t.due && diffDays(t.due, today) >= 0 && diffDays(t.due, today) <= withinDays)
+    .filter((t) => isActive(t) && !isRecurring(t) && t.due && diffDays(t.due, today) >= 0 && diffDays(t.due, today) <= withinDays)
     .sort((a, b) => a.due.localeCompare(b.due) || (PRIORITY_META[b.priority]?.rank ?? 0) - (PRIORITY_META[a.priority]?.rank ?? 0))
 }
 
 export function overdueTasks(tasks, today = todayKey()) {
   return tasks
-    .filter((t) => isActive(t) && t.due && diffDays(t.due, today) < 0)
+    .filter((t) => isActive(t) && !isRecurring(t) && t.due && diffDays(t.due, today) < 0)
     .sort((a, b) => a.due.localeCompare(b.due))
 }
 

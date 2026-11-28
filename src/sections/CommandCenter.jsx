@@ -11,6 +11,7 @@ import { addDaysKey, dueLabel, formatLongDate, greetingFor, isOverdue, todayKey 
 import {
   focusMinutesOn, overdueTasks, productivityScore, todaysTasks,
   upcomingDeadlines, weeklyTaskSeries, weekProgress, sortByPriority, PRIORITY_META,
+  isTaskDone,
 } from '../lib/tasks.js'
 import { currentStreak as habitStreak, habitsForToday, isDayDone, logsByDate, toggleHabitDay } from '../lib/habits.js'
 import { computeGoalProgress, deadlineState } from '../lib/goals.js'
@@ -122,7 +123,7 @@ export default function CommandCenter({ onNavigate, onQuickAdd }) {
   const focusPct = targetMin ? Math.min(100, (view.focusMin / targetMin) * 100) : 0
 
   const toggle = async (task) => {
-    const done = task.status !== 'done'
+    const done = !isTaskDone(task)
     await setTaskDone(task.id, done)
     if (done) toast.success('Task completed', { description: task.title })
   }

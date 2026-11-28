@@ -10,7 +10,7 @@ import {
   addMilestone, computeGoalProgress, deadlineState, deleteGoal, deleteMilestone, goalMilestones, linkedTasks, recordMetric,
   reorderMilestones, setGoalStatus, setMilestoneDone, updateGoal, updateMilestone,
 } from '../lib/goals.js'
-import { PRIORITY_META } from '../lib/tasks.js'
+import { PRIORITY_META, isTaskDone } from '../lib/tasks.js'
 import { cn } from '../lib/utils.js'
 import { useToast } from '../store/ToastContext.jsx'
 import { Badge, EmptyState, ProgressBar } from '../components/ui/Display.jsx'
@@ -449,7 +449,7 @@ function GoalDetail({ goal, milestones, tasks, logs, goals, onNavigate }) {
           <div className="px-2 pb-3 pt-1">
             {linked.length === 0 && <p className="px-2 py-3 text-2xs text-faint">No linked tasks yet.</p>}
             {linked.map((t) => (
-              <TaskRow key={t.id} task={t} compact onToggle={(task) => run(() => setTaskDone(task.id, task.status !== 'done'))} onOpen={drawer.open} onDelete={(task) => run(() => updateTask(task.id, { goalId: null }), 'Task unlinked')} />
+              <TaskRow key={t.id} task={t} compact onToggle={(task) => run(() => setTaskDone(task.id, !isTaskDone(task)))} onOpen={drawer.open} onDelete={(task) => run(() => updateTask(task.id, { goalId: null }), 'Task unlinked')} />
             ))}
             {goal.status !== 'archived' && linkable.length > 0 && (
               <div className="mt-2 flex items-center gap-1.5 px-2">

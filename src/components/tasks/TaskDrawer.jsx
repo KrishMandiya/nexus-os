@@ -7,7 +7,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { addTask, db, deleteTask, setTaskDone, updateTask } from '../../lib/db.js'
 import { addDaysKey, dueLabel, formatLongDate, todayKey } from '../../lib/date.js'
 import { formatMin } from '../../lib/planner.js'
-import { PRIORITY_META } from '../../lib/tasks.js'
+import { PRIORITY_META, isTaskDone } from '../../lib/tasks.js'
 import { cn, formatMinutes } from '../../lib/utils.js'
 import { useToast } from '../../store/ToastContext.jsx'
 import { Badge } from '../ui/Display.jsx'
@@ -71,7 +71,7 @@ export function TaskDrawerProvider({ children, navigate }) {
 
   const value = useMemo(() => ({ open, close, openEdit: () => setEditOpen(true) }), [open, close])
 
-  const done = task?.status === 'done'
+  const done = task ? isTaskDone(task) : false
   const meta = PRIORITY_META[task?.priority] || PRIORITY_META.medium
   const today = todayKey()
   const orderedSubtasks = useMemo(() => {
@@ -187,7 +187,11 @@ export function TaskDrawerProvider({ children, navigate }) {
                 ) : null}
 
                 <section className="grid grid-cols-2 gap-2">
-                  <Meta label="Deadline" value={task.due ? `${dueLabel(task.due, today)}${task.dueTime ? ` · ${task.dueTime}` : ''}` : 'No deadline'} tone={task.due && task.due < today && !done ? 'danger' : undefined} />
+                  {task.recurrence?.freq ? (
+                    <Meta label="Repeats" value={`${task.recurrence.freq === 'weekdays' ? 'Weekdays' : task.recurrence.freq === 'daily' ? 'Every day' : 'Every week'}${task.due ? ` · since ${task.due}` : ''}`} />
+                  ) : (
+                    <Meta label="Deadline" value={task.due ? `${dueLabel(task.due, today)}${task.dueTime ? ` · ${task.dueTime}` : ''}` : 'No deadline'} tone={task.due && task.due < today && !done ? 'danger' : undefined} />
+                  )}
                   <Meta label="Estimate" value={task.estimateMinutes ? formatMinutes(task.estimateMinutes) : 'Not set'} />
                   <Meta label="Status" value={done ? 'Completed' : task.status === 'archived' ? 'Archived' : 'Active'} />
                   <Meta label="Created" value={formatLongDate(new Date(task.createdAt || Date.now()))} />

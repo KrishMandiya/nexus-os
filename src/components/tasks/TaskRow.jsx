@@ -1,7 +1,8 @@
 import { motion } from 'framer-motion'
-import { Calendar, Check, Clock3, Hash, ListTree, Trash2 } from 'lucide-react'
+import { Calendar, Check, Clock3, Hash, ListTree, Repeat, Trash2 } from 'lucide-react'
 import { cn } from '../../lib/utils.js'
 import { dueLabel, isOverdue, todayKey } from '../../lib/date.js'
+import { isTaskDone } from '../../lib/tasks.js'
 
 const BAR = {
   urgent: 'bg-danger',
@@ -11,8 +12,9 @@ const BAR = {
 }
 
 export default function TaskRow({ task, subtasks = [], onToggle, onOpen, onDelete, onPostpone, compact = false }) {
-  const done = task.status === 'done'
-  const overdue = !done && isOverdue(task.due)
+  const done = isTaskDone(task)
+  const repeats = task.recurrence?.freq
+  const overdue = !done && !repeats && isOverdue(task.due)
   const today = todayKey()
   const subDone = subtasks.filter((s) => s.status === 'done').length
 
@@ -70,9 +72,16 @@ export default function TaskRow({ task, subtasks = [], onToggle, onOpen, onDelet
           {task.title}
         </p>
 
-        {(task.due || task.category || task.estimateMinutes || subtasks.length > 0 || overdue) && (
+        {(task.due || repeats || task.category || task.estimateMinutes || subtasks.length > 0 || overdue) && (
           <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[0.625rem] text-faint">
-            {task.due && (
+            {repeats && (
+              <span className="inline-flex items-center gap-1 text-muted">
+                <Repeat size={10} strokeWidth={2.2} />
+                {repeats === 'weekdays' ? 'Weekdays' : repeats === 'daily' ? 'Every day' : 'Every week'}
+                {(task.doneDates || []).includes(today) && <span className="text-ok">· done today</span>}
+              </span>
+            )}
+            {task.due && !repeats && (
               <span className={cn('inline-flex items-center gap-1', overdue ? 'font-medium text-danger' : 'text-muted')}>
                 <Calendar size={10} strokeWidth={2.2} />
                 {dueLabel(task.due, today)}

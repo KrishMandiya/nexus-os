@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { addTask, closeDatabase, deleteDatabase, deleteTask, openDatabase, updateTask } from '../../src/lib/db.js'
+import { addTask, closeDatabase, deleteDatabase, deleteTask, openDatabase, setTaskDone, updateTask } from '../../src/lib/db.js'
 import { markRemote } from '../../src/lib/sync/outbox.js'
 
 let db
@@ -72,6 +72,18 @@ describe('outbox middleware', () => {
     expect(removed).toBe(2)
     expect(await db.tasks.count()).toBe(0)
     expect(await db.timeBlocks.count()).toBe(0)
+  })
+
+  it('completing a repeating task only completes today\'s occurrence', async () => {
+    const id = await addTask({ title: 'Inbox zero', due: '2026-11-23', recurrence: { freq: 'weekdays', interval: 1 } })
+    await setTaskDone(id, true, '2026-11-30')
+    let t = await db.tasks.get(id)
+    expect(t.status).toBe('active')
+    expect(t.doneDates).toEqual(['2026-11-30'])
+    await setTaskDone(id, false, '2026-11-30')
+    t = await db.tasks.get(id)
+    expect(t.doneDates).toEqual([])
+    expect(t.status).toBe('active')
   })
 
   it('drops unknown UI-only fields on update', async () => {

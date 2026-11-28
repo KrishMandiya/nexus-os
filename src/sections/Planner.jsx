@@ -683,7 +683,7 @@ export default function Planner({ onNavigate }) {
                             <p className="truncate font-mono text-[0.625rem] tabular-nums text-muted">
                               {fmt(startMin)}–{fmt(endMin)}
                               {b.repeat && <Repeat size={9} className="ml-1 inline text-faint" />}
-                              {task?.due && task.status === 'active' && <span className="ml-1.5 text-faint">{dueLabel(task.due, today)}</span>}
+                              {task?.due && task.status === 'active' && !task.recurrence?.freq && <span className="ml-1.5 text-faint">{dueLabel(task.due, today)}</span>}
                             </p>
                           </>
                         )}
@@ -786,7 +786,7 @@ export default function Planner({ onNavigate }) {
                           <p className="truncate text-2xs font-medium text-ink">{t.title}</p>
                           <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[0.625rem] text-faint">
                             <span>{estimateOf(t)}m{t.estimateMinutes ? '' : ' (default)'}</span>
-                            {t.due && <Badge tone={t.due <= today ? 'danger' : 'neutral'}>{dueLabel(t.due, today)}</Badge>}
+                            {t.due && !t.recurrence?.freq && <Badge tone={t.due <= today ? 'danger' : 'neutral'}>{dueLabel(t.due, today)}</Badge>}
                             {t.recurrence?.freq && <Badge tone="accent" icon={Repeat}>{t.recurrence.freq}</Badge>}
                           </p>
                         </div>

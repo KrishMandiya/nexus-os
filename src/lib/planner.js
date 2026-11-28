@@ -157,9 +157,22 @@ export function scheduledMinutesFor(blocks, taskId) {
     .reduce((sum, b) => sum + (b.endMin - b.startMin), 0)
 }
 
-/** Work left for a task: full estimate per occurrence when recurring, else estimate minus scheduled minutes. */
-export function remainingMinutes(task, blocks) {
-  if (task.recurrence?.freq) return estimateOf(task)
+/** Minutes of a task's blocks on one date (occurrences of repeating blocks included). */
+export function scheduledMinutesOn(blocks, taskId, key) {
+  return blocksForDate(blocks, key)
+    .filter((b) => b.kind === 'task' && b.taskId === taskId)
+    .reduce((sum, b) => sum + (b.endMin - b.startMin), 0)
+}
+
+/**
+ * Work left for a task. One-off tasks: estimate minus everything scheduled
+ * for it. Repeating tasks: each occurrence needs its own time, so it is the
+ * estimate minus what is scheduled on that particular date (`key`).
+ */
+export function remainingMinutes(task, blocks, key) {
+  if (task.recurrence?.freq) {
+    return key ? Math.max(0, estimateOf(task) - scheduledMinutesOn(blocks, task.id, key)) : estimateOf(task)
+  }
   return Math.max(0, estimateOf(task) - scheduledMinutesFor(blocks, task.id))
 }
 
@@ -173,7 +186,7 @@ export function candidateTasks(tasks, blocks, key, { includeNoDue = true } = {})
   return tasks.filter((t) => {
     if (t.status !== 'active' || t.parentId) return false
     if ((t.doneDates || []).includes(key)) return false
-    if (remainingMinutes(t, blocks) <= 0) return false
+    if (remainingMinutes(t, blocks, key) <= 0) return false
     const recurring = Boolean(t.recurrence?.freq)
     if (recurring) return taskOccursOn(t, key)
     if (t.due) return t.due <= key
@@ -183,7 +196,7 @@ export function candidateTasks(tasks, blocks, key, { includeNoDue = true } = {})
 
 /** Remaining (unscheduled) work in minutes for a date. */
 export function remainingWorkMinutes(tasks, blocks, key) {
-  return candidateTasks(tasks, blocks, key).reduce((sum, t) => sum + remainingMinutes(t, blocks), 0)
+  return candidateTasks(tasks, blocks, key).reduce((sum, t) => sum + remainingMinutes(t, blocks, key), 0)
 }
 
 /* ------------------------------------------------------------------ */
@@ -334,18 +347,22 @@ export function planRange({ startKey, days = 7, tasks, blocks, settings, fromMin
   }
 
   const daySpan = dayBounds(settings).end - dayBounds(settings).start
+  // One-off tasks are placed once in the horizon; repeating tasks are
+  // considered separately on every day they occur (see below).
   const pool = tasks
-    .filter((t) => t.status === 'active' && !t.parentId && remainingMinutes(t, blocks) > 0)
+    .filter((t) => t.status === 'active' && !t.parentId && !t.recurrence?.freq && remainingMinutes(t, blocks) > 0)
     .map((t) => ({ task: t, duration: Math.min(remainingMinutes(t, blocks), daySpan) }))
+  const repeating = tasks.filter((t) => t.status === 'active' && !t.parentId && t.recurrence?.freq)
+  const unplacedRepeating = []
 
   const rank = (a, b, key) => urgencyScore(b.task, key) - urgencyScore(a.task, key) || a.duration - b.duration
 
   for (let i = 0; i < keys.length; i += 1) {
     const key = keys[i]
-    const dueNow = pool.filter(
-      ({ task }) =>
-        !placedIds.has(task.id) && (task.recurrence?.freq ? taskOccursOn(task, key) : Boolean(task.due) && task.due <= key),
-    )
+    const occurrences = repeating
+      .filter((t) => taskOccursOn(t, key) && !(t.doneDates || []).includes(key) && remainingMinutes(t, blocks, key) > 0)
+      .map((t) => ({ task: t, duration: Math.min(remainingMinutes(t, blocks, key), daySpan) }))
+    const dueNow = [...occurrences, ...pool.filter(({ task }) => !placedIds.has(task.id) && Boolean(task.due) && task.due <= key)]
     // Pull forward only when the due day inside the horizon provably cannot fit the task.
     const pulled = pool.filter(({ task, duration }) => {
       if (placedIds.has(task.id) || !task.due || task.recurrence?.freq) return false
@@ -360,11 +377,12 @@ export function planRange({ startKey, days = 7, tasks, blocks, settings, fromMin
     ]
     const res = planDay({ key, candidates, blocks, simulated, settings, fromMin: i === 0 ? fromMin : 0, breakEveryMin, breakMin })
     simulated.push(...res.placed, ...res.breaks)
-    res.placed.forEach((p) => placedIds.add(p.taskId))
+    res.placed.forEach((p) => !p.task.recurrence?.freq && placedIds.add(p.taskId))
+    for (const u of res.unplaced) if (u.task.recurrence?.freq) unplacedRepeating.push({ ...u, date: key })
     dayResults.push({ key, placed: res.placed, breaks: res.breaks, unplaced: res.unplaced })
   }
 
-  const unplaced = []
+  const unplaced = [...unplacedRepeating]
   for (const { task, duration } of pool) {
     if (placedIds.has(task.id)) continue
     if (task.due && task.due > lastKey) {
@@ -387,7 +405,7 @@ export function planRange({ startKey, days = 7, tasks, blocks, settings, fromMin
     unplaced,
     existingConflicts,
     totals: {
-      candidates: pool.length,
+      candidates: pool.length + repeating.length,
       placedMinutes: simulated.filter((s) => s.kind === 'task').reduce((s, p) => s + (p.endMin - p.startMin), 0),
       unplacedMinutes: unplaced.reduce((s, u) => s + u.duration, 0),
     },
