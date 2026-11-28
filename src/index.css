@@ -1,0 +1,214 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ------------------------------------------------------------------
+   NEXUS OS design tokens
+   ------------------------------------------------------------------ */
+:root {
+  --c-bg: 248 249 251;
+  --c-sunken: 241 243 246;
+  --c-surface: 255 255 255;
+  --c-raised: 255 255 255;
+  --c-line: 15 23 42;
+  --c-line-strong: 15 23 42;
+  --c-ink: 15 20 30;
+  --c-muted: 90 100 116;
+  --c-faint: 138 147 162;
+  --c-accent: 99 102 241;
+  --c-accent-hover: 79 82 221;
+  --c-accent-ink: 255 255 255;
+  --c-ok: 16 154 105;
+  --c-warn: 202 130 12;
+  --c-danger: 214 62 62;
+  --c-info: 34 118 196;
+
+  --line-alpha: 0.09;
+  --line-strong-alpha: 0.16;
+  --surface-blend: 0.72;
+
+  --shadow-card: 0 1px 2px rgb(15 23 42 / 0.04), 0 8px 24px -14px rgb(15 23 42 / 0.18);
+  --shadow-pop: 0 12px 40px -12px rgb(15 23 42 / 0.24), 0 2px 8px rgb(15 23 42 / 0.06);
+
+  --grad-hero: radial-gradient(120% 140% at 0% 0%, rgb(var(--c-accent) / 0.09) 0%, transparent 55%),
+    radial-gradient(90% 120% at 100% 0%, rgb(56 189 248 / 0.08) 0%, transparent 50%);
+}
+
+.dark {
+  --c-bg: 8 9 12;
+  --c-sunken: 5 6 8;
+  --c-surface: 17 19 24;
+  --c-raised: 23 26 33;
+  --c-line: 255 255 255;
+  --c-line-strong: 255 255 255;
+  --c-ink: 236 239 245;
+  --c-muted: 155 163 178;
+  --c-faint: 112 120 135;
+  --c-accent-hover: 122 126 255;
+  --c-accent-ink: 255 255 255;
+  --c-ok: 45 194 138;
+  --c-warn: 232 168 56;
+  --c-danger: 244 96 96;
+  --c-info: 82 164 235;
+
+  --line-alpha: 0.075;
+  --line-strong-alpha: 0.14;
+  --surface-blend: 0.66;
+
+  --shadow-card: 0 1px 0 rgb(255 255 255 / 0.02) inset, 0 18px 40px -28px rgb(0 0 0 / 0.9);
+  --shadow-pop: 0 24px 70px -24px rgb(0 0 0 / 0.85), 0 0 0 1px rgb(255 255 255 / 0.05);
+
+  --grad-hero: radial-gradient(120% 140% at 0% 0%, rgb(var(--c-accent) / 0.16) 0%, transparent 55%),
+    radial-gradient(90% 120% at 100% 0%, rgb(56 189 248 / 0.09) 0%, transparent 50%);
+}
+
+@layer base {
+  * {
+    border-color: rgb(var(--c-line) / var(--line-alpha));
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-app text-ink font-sans antialiased;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+  }
+
+  /* A fullscreened element has no app shell behind it; without its own
+     background the browser paints its default black canvas underneath. */
+  :fullscreen {
+    background-color: rgb(var(--c-bg));
+  }
+
+  ::selection {
+    background: rgb(var(--c-accent) / 0.28);
+  }
+
+  :focus-visible {
+    outline: 2px solid rgb(var(--c-accent) / 0.7);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+
+  /* Scrollbars */
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: rgb(var(--c-line) / 0.14);
+    border-radius: 999px;
+    border: 3px solid transparent;
+    background-clip: content-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgb(var(--c-line) / 0.26);
+    background-clip: content-box;
+  }
+
+  input,
+  textarea,
+  select,
+  button {
+    font: inherit;
+    color: inherit;
+  }
+
+  input[type='date']::-webkit-calendar-picker-indicator,
+  input[type='time']::-webkit-calendar-picker-indicator {
+    filter: invert(var(--picker-invert, 0));
+    opacity: 0.5;
+    cursor: pointer;
+  }
+  .dark input[type='date']::-webkit-calendar-picker-indicator,
+  .dark input[type='time']::-webkit-calendar-picker-indicator {
+    filter: invert(1);
+  }
+}
+
+@layer components {
+  .panel {
+    @apply relative rounded-2xl border border-line bg-surface shadow-card;
+    border-color: rgb(var(--c-line) / var(--line-alpha));
+  }
+
+  .panel-glass {
+    @apply relative rounded-2xl border shadow-card backdrop-blur-xl;
+    border-color: rgb(var(--c-line) / var(--line-alpha));
+    background: rgb(var(--c-surface) / var(--surface-blend));
+  }
+
+  .hairline {
+    border-color: rgb(var(--c-line) / var(--line-alpha));
+  }
+
+  .hairline-strong {
+    border-color: rgb(var(--c-line) / var(--line-strong-alpha));
+  }
+
+  .kbd {
+    @apply inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded-md border px-1.5 font-mono text-2xs font-medium text-muted;
+    border-color: rgb(var(--c-line) / var(--line-strong-alpha));
+    background: rgb(var(--c-line) / 0.04);
+  }
+
+  .hero-gradient {
+    background-image: var(--grad-hero);
+  }
+
+  .noise::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    opacity: 0.018;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+
+  .skeleton {
+    @apply relative overflow-hidden rounded-md;
+    background: rgb(var(--c-line) / 0.07);
+  }
+  .skeleton::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, rgb(var(--c-line) / 0.07), transparent);
+    animation: shimmer 1.6s infinite;
+  }
+}
+
+@layer utilities {
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+  .no-scrollbar {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .text-balance {
+    text-wrap: balance;
+  }
+  .grabbable {
+    cursor: grab;
+  }
+}
+
+/* While a timeline block is being dragged or resized with the pointer,
+   suppress text selection and let the body cursor win over child cursors. */
+body.nexus-dragging,
+body.nexus-dragging * {
+  cursor: inherit !important;
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}

@@ -1,0 +1,53 @@
+import { Plus } from 'lucide-react'
+import { useEffect, useState } from 'react'
+import { SECTION_MAP } from '../../lib/nav.js'
+import { Button } from '../ui/Button.jsx'
+import { Kbd } from '../ui/Display.jsx'
+
+function useClock() {
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const id = setInterval(() => setNow(new Date()), 1000)
+    return () => clearInterval(id)
+  }, [])
+  return now
+}
+
+export default function TopBar({ sectionId, onQuickAdd }) {
+  const section = SECTION_MAP[sectionId]
+  const now = useClock()
+
+  return (
+    <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-4 border-b hairline bg-app/80 px-5 backdrop-blur-xl">
+      <div className="min-w-0">
+        <h1 className="truncate text-[0.9375rem] font-semibold tracking-tight text-ink">
+          {section?.label || 'NEXUS OS'}
+        </h1>
+        {section?.hint && <p className="truncate text-2xs text-muted">{section.hint}</p>}
+      </div>
+
+      <div className="flex items-center gap-3">
+        <div className="hidden items-center gap-2 rounded-xl border hairline bg-surface/60 px-3 py-1.5 md:flex">
+          <span className="font-mono text-[0.8125rem] font-semibold tabular-nums text-ink">
+            {now.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+          </span>
+          <span className="h-3 w-px bg-line/15" />
+          <span className="text-2xs text-muted">
+            {now.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' })}
+          </span>
+        </div>
+
+        <div className="hidden items-center gap-1.5 text-2xs text-faint lg:flex">
+          <Kbd>⌃</Kbd>
+          <Kbd>⇧</Kbd>
+          <Kbd>A</Kbd>
+        </div>
+
+        <Button variant="primary" size="sm" onClick={onQuickAdd}>
+          <Plus size={14} strokeWidth={2.4} />
+          <span className="hidden sm:inline">Quick add</span>
+        </Button>
+      </div>
+    </header>
+  )
+}
