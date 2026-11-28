@@ -116,7 +116,7 @@ export function productivityScore({ tasks, focusSessions = [], habits = [], habi
 export function weeklyTaskSeries(tasks, days = 7, today = todayKey()) {
   return lastNDays(days, new Date(`${today}T00:00:00`)).map((d) => {
     const key = dateKey(d)
-    const completed = tasks.filter((t) => isDoneOn(t, key)).length
+    const completed = tasks.filter((t) => (isRecurring(t) ? (t.doneDates || []).includes(key) : isDoneOn(t, key))).length
     const created = tasks.filter((t) => dateKey(new Date(t.createdAt)) === key).length
     return {
       key,

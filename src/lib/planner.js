@@ -73,6 +73,18 @@ export function blockOccursOn(block, key) {
   return block.date === key
 }
 
+/**
+ * Is a block done on `key`? A task block follows its task, so completing or
+ * reopening the task anywhere (Command Center, Tasks, drawer) shows here too.
+ */
+export function isBlockDone(block, task, key) {
+  if (block.kind === 'task' && task) {
+    return task.recurrence?.freq ? (task.doneDates || []).includes(key) : task.status === 'done'
+  }
+  if (block.repeat) return (block.doneDates || []).includes(key)
+  return Boolean(block.done)
+}
+
 /** Does a recurring task occur on `key`? Anchored on due date, else creation date. */
 export function taskOccursOn(task, key) {
   const rec = task.recurrence

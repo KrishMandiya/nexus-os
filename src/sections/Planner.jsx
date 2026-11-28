@@ -30,6 +30,7 @@ import {
   estimateOf,
   findConflicts,
   formatMin,
+  isBlockDone,
   planRange,
   snap,
   uncompleteBlock,
@@ -153,12 +154,7 @@ export default function Planner({ param, onNavigate }) {
     previewRef.current = preview
   }, [effective, bounds, preview])
 
-  const isDone = (b) => {
-    const task = b.taskId ? taskMap.get(b.taskId) : null
-    if (b.kind === 'task' && task?.recurrence?.freq) return (task.doneDates || []).includes(date)
-    if (b.repeat) return (b.doneDates || []).includes(date)
-    return Boolean(b.done)
-  }
+  const isDone = (b) => isBlockDone(b, b.taskId ? taskMap.get(b.taskId) : null, date)
 
   const blockTitle = (b) => (b.kind === 'task' ? taskMap.get(b.taskId)?.title || 'Deleted task' : b.title || (b.kind === 'break' ? 'Break' : 'Block'))
 

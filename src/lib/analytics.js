@@ -53,9 +53,24 @@ const focusOnly = (sessions) => sessions.filter((s) => s.kind !== 'break' && s.e
 /* Tasks                                                               */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Every task completion as a local date key: a one-off task counts once, on
+ * the day it was completed; a repeating task counts once for each day it was
+ * ticked off. Subtasks and archived tasks are left out.
+ */
+export function completionDays(tasks) {
+  const out = []
+  for (const t of tasks) {
+    if (t.parentId || t.status === 'archived') continue
+    if (t.recurrence?.freq) out.push(...(t.doneDates || []))
+    else if (t.status === 'done' && t.completedAt) out.push(keyOf(t.completedAt))
+  }
+  return out
+}
+
 export function taskStats(tasks, range, today = todayKey()) {
   const top = tasks.filter((t) => !t.parentId && t.status !== 'archived')
-  const completed = top.filter((t) => t.status === 'done' && t.completedAt && inRange(keyOf(t.completedAt), range))
+  const completed = top.filter((t) => !t.recurrence?.freq && t.status === 'done' && t.completedAt && inRange(keyOf(t.completedAt), range))
   const created = top.filter((t) => t.createdAt && inRange(keyOf(t.createdAt), range))
   // A repeating task's due date is only its series anchor, so it never counts as due or overdue.
   const dueInRange = top.filter((t) => !t.recurrence?.freq && t.due && inRange(t.due, range) && t.due <= today)
@@ -63,7 +78,8 @@ export function taskStats(tasks, range, today = todayKey()) {
   const pending = top.filter((t) => t.status === 'active')
   const overdue = pending.filter((t) => !t.recurrence?.freq && t.due && t.due < today)
   return {
-    completed: completed.length,
+    // Completions in the period, repeating-task days included (matches the charts).
+    completed: completionDays(tasks).filter((k) => inRange(k, range)).length,
     created: created.length,
     pending: pending.length,
     overdue: overdue.length,
@@ -78,9 +94,7 @@ export function taskStats(tasks, range, today = todayKey()) {
 /** Completions per weekday (0 = Sunday) over the range. */
 export function completionsByWeekday(tasks, range) {
   const counts = [0, 0, 0, 0, 0, 0, 0]
-  for (const t of tasks) {
-    if (t.parentId || t.status !== 'done' || !t.completedAt) continue
-    const k = keyOf(t.completedAt)
+  for (const k of completionDays(tasks)) {
     if (inRange(k, range)) counts[parseKey(k).getDay()] += 1
   }
   return counts
@@ -148,10 +162,10 @@ export function monthlyFocus(sessions, months = 6, today = todayKey()) {
 export function dailySeries({ tasks, sessions, habits, habitLogs }, range, today = todayKey(), weekStartsMonday = true) {
   const days = daysIn(range.from, range.to)
   const completedBy = new Map()
+  for (const k of completionDays(tasks)) completedBy.set(k, (completedBy.get(k) || 0) + 1)
   const createdBy = new Map()
   for (const t of tasks) {
     if (t.parentId || t.status === 'archived') continue
-    if (t.status === 'done' && t.completedAt) completedBy.set(keyOf(t.completedAt), (completedBy.get(keyOf(t.completedAt)) || 0) + 1)
     if (t.createdAt) createdBy.set(keyOf(t.createdAt), (createdBy.get(keyOf(t.createdAt)) || 0) + 1)
   }
   const focusBy = new Map()

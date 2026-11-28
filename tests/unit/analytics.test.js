@@ -100,3 +100,17 @@ describe('insights', () => {
     for (const x of found) expect(x.basis.length).toBeGreaterThan(10)
   })
 })
+
+describe('completions — repeating', () => {
+  it('a repeating task counts once for each day it was ticked off, in every chart', () => {
+    const tasks = [
+      { id: 'r', status: 'active', recurrence: { freq: 'daily', interval: 1 }, doneDates: ['2026-11-27', '2026-11-28'], createdAt: at('2026-11-01') },
+      { id: 'o', status: 'done', completedAt: at('2026-11-28'), createdAt: at('2026-11-01') },
+      { id: 'x', status: 'archived', completedAt: at('2026-11-28'), createdAt: at('2026-11-01') },
+    ]
+    const range = { from: '2026-11-22', to: TODAY }
+    expect(taskStats(tasks, range, TODAY).completed).toBe(3)
+    const byDay = completionsByWeekday(tasks, range)
+    expect(byDay[5] + byDay[6]).toBe(3) // Fri 27 + Sat 28
+  })
+})

@@ -7,6 +7,7 @@ import {
   candidateTasks,
   findConflicts,
   freeSlots,
+  isBlockDone,
   planRange,
   remainingWorkMinutes,
   taskOccursOn,
@@ -192,5 +193,19 @@ describe('applying a plan', () => {
     expect(all).toHaveLength(2)
     expect(blocksForDate(all, '2026-12-02').map((b) => b.startMin)).toEqual([600])
     expect(blocksForDate(all, '2026-12-03').map((b) => b.startMin)).toEqual([540])
+  })
+})
+
+describe('isBlockDone', () => {
+  const block = { id: 'b', kind: 'task', taskId: 't', date: '2026-11-29', done: true, repeat: null }
+  it('a task block follows its task, so reopening the task reopens the block', () => {
+    expect(isBlockDone(block, { id: 't', status: 'active' }, '2026-11-29')).toBe(false)
+    expect(isBlockDone({ ...block, done: false }, { id: 't', status: 'done' }, '2026-11-29')).toBe(true)
+  })
+  it('repeating tasks use the day, other blocks keep their own state', () => {
+    const daily = { id: 't', status: 'active', recurrence: { freq: 'daily', interval: 1 }, doneDates: ['2026-11-29'] }
+    expect(isBlockDone(block, daily, '2026-11-29')).toBe(true)
+    expect(isBlockDone(block, daily, '2026-11-30')).toBe(false)
+    expect(isBlockDone({ id: 'c', kind: 'commitment', done: true }, null, '2026-11-29')).toBe(true)
   })
 })
