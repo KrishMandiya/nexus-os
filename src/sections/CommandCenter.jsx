@@ -1,17 +1,20 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { motion } from 'framer-motion'
 import {
-  ArrowRight, CalendarClock, CheckCircle2, Flame, LayoutGrid, ListChecks, Plus,
-  Settings2, Sparkles, Target, Timer, TrendingUp,
+  ArrowRight, CalendarClock, CalendarDays, Check, CheckCircle2, Coffee, Flame, LayoutGrid, ListChecks, Plus,
+  Repeat2, Settings2, Sparkles, Target, Timer, TrendingUp,
 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { db, setTaskDone, updateTask } from '../lib/db.js'
 import { addDaysKey, dueLabel, formatLongDate, greetingFor, isOverdue, todayKey } from '../lib/date.js'
 import {
-  currentStreak, focusMinutesOn, overdueTasks, productivityScore, todaysTasks,
+  focusMinutesOn, overdueTasks, productivityScore, todaysTasks,
   upcomingDeadlines, weeklyTaskSeries, weekProgress, sortByPriority, PRIORITY_META,
 } from '../lib/tasks.js'
+import { currentStreak as habitStreak, habitsForToday, isDayDone, logsByDate, toggleHabitDay } from '../lib/habits.js'
+import { computeGoalProgress, deadlineState } from '../lib/goals.js'
+import { blocksForDate, formatMin } from '../lib/planner.js'
 import { cn, formatMinutes } from '../lib/utils.js'
 import { useSettings } from '../store/SettingsContext.jsx'
 import { useToast } from '../store/ToastContext.jsx'
@@ -24,7 +27,7 @@ import TaskRow from '../components/tasks/TaskRow.jsx'
 import { useTaskDrawer } from '../components/tasks/TaskDrawer.jsx'
 
 const DEFAULT_WIDGETS = {
-  score: true, today: true, priorities: true, deadlines: true, weekly: true, focus: true, streak: true, goals: true,
+  score: true, today: true, schedule: true, habitsToday: true, priorities: true, deadlines: true, weekly: true, focus: true, streak: true, goals: true,
 }
 
 export default function CommandCenter({ onNavigate, onQuickAdd }) {
@@ -43,47 +46,67 @@ export default function CommandCenter({ onNavigate, onQuickAdd }) {
   const today = todayKey()
 
   const data = useLiveQuery(async () => {
-    const [tasks, focusSessions, habits, habitLogs, goals] = await Promise.all([
+    const since = Date.now() - 8 * 86400000
+    const [tasks, focusSessions, habits, habitLogs, goals, milestones, timeBlocks] = await Promise.all([
       db.tasks.toArray(),
-      db.focusSessions.toArray(),
-      db.habits.toArray(),
+      db.focusSessions.where('endedAt').above(since).toArray(),
+      db.habits.where('status').equals('active').toArray(),
       db.habitLogs.toArray(),
-      db.goals.toArray(),
+      db.goals.where('status').equals('active').toArray(),
+      db.milestones.toArray(),
+      db.timeBlocks.toArray(),
     ])
-    return { tasks, focusSessions, habits, habitLogs, goals }
+    return { tasks, focusSessions, habits, habitLogs, goals, milestones, timeBlocks }
   }, [])
 
   const view = useMemo(() => {
     if (!data) return null
-    const { tasks, focusSessions, habits, habitLogs, goals } = data
+    const { tasks, focusSessions, habits, habitLogs, goals, milestones, timeBlocks } = data
+    const weekStartsMonday = settings.weekStartsMonday !== false
     const parents = tasks.filter((t) => !t.parentId)
     const score = productivityScore({ tasks: parents, focusSessions, habits, habitLogs, settings }, today)
     const todays = todaysTasks(parents, today)
     const priorities = sortByPriority(
-      parents.filter((t) => t.status !== 'done' && (PRIORITY_META[t.priority]?.rank ?? 0) >= 3),
+      parents.filter((t) => t.status === 'active' && (PRIORITY_META[t.priority]?.rank ?? 0) >= 3),
     ).slice(0, 6)
     const deadlines = upcomingDeadlines(parents, 14, today).slice(0, 6)
     const late = overdueTasks(parents, today)
     const weekly = weeklyTaskSeries(parents, 7, today)
-    const week = weekProgress(parents, today)
+    const week = weekProgress(parents, today, weekStartsMonday)
     const focusMin = focusMinutesOn(focusSessions, today)
-    const streak = currentStreak(habitLogs, today)
-    const activeGoals = goals.filter((g) => g.status !== 'done')
-    const goalPct = activeGoals.length
-      ? activeGoals.reduce((s, g) => s + (Number(g.progress) || 0), 0) / activeGoals.length
-      : null
+
+    const logsFor = (h) => habitLogs.filter((l) => l.habitId === h.id)
+    const todaysHabits = habitsForToday(habits, habitLogs, today, weekStartsMonday).map((h) => ({
+      habit: h,
+      done: isDayDone(h, logsByDate(logsFor(h)), today),
+      streak: habitStreak(h, logsFor(h), today, weekStartsMonday),
+    }))
+    const habitsDone = todaysHabits.filter((x) => x.done).length
+    const bestStreak = habits.reduce((m, h) => Math.max(m, habitStreak(h, logsFor(h), today, weekStartsMonday)), 0)
+
+    const goalProgress = goals.map((g) => ({ goal: g, progress: computeGoalProgress(g, milestones, tasks), deadline: deadlineState(g, today) }))
+    const goalPct = goalProgress.length ? goalProgress.reduce((s, x) => s + x.progress.pct, 0) / goalProgress.length : null
+
+    const taskTitle = new Map(tasks.map((t) => [t.id, t.title]))
+    const nowMin = now.getHours() * 60 + now.getMinutes()
+    const schedule = blocksForDate(timeBlocks, today)
+      .filter((b) => b.endMin > nowMin)
+      .slice(0, 6)
+      .map((b) => ({ ...b, label: b.kind === 'task' ? taskTitle.get(b.taskId) || 'Deleted task' : b.title, current: b.startMin <= nowMin }))
+    const tomorrowBlocks = blocksForDate(timeBlocks, addDaysKey(today, 1)).length
+
     const doneToday = todays.filter((t) => t.status === 'done').length
     return {
-      score, todays, priorities, deadlines, late, weekly, week, focusMin, streak,
-      activeGoals, goalPct, doneToday,
-      openCount: parents.filter((t) => t.status !== 'done').length,
-      habits: habits.filter((h) => !h.archived).length,
+      score, todays, priorities, deadlines, late, weekly, week, focusMin,
+      todaysHabits, habitsDone, bestStreak, habitCount: habits.length,
+      goalProgress, goalPct, doneToday, schedule, tomorrowBlocks,
+      openCount: parents.filter((t) => t.status === 'active').length,
     }
-  }, [data, settings, today])
+  }, [data, settings, today, now])
 
   if (!data || !view) {
     return (
-      <div className="mx-auto max-w-7xl space-y-4 p-5">
+      <div className="mx-auto max-w-7xl space-y-4 p-4 sm:p-5">
         <div className="skeleton h-40 w-full rounded-2xl" />
         <div className="grid gap-4 lg:grid-cols-3">
           <div className="skeleton h-64 rounded-2xl lg:col-span-2" />
@@ -94,7 +117,6 @@ export default function CommandCenter({ onNavigate, onQuickAdd }) {
   }
 
   const name = settings.userName?.trim()
-  const hour = now.getHours()
   const score = view.score.score
   const targetMin = Number(settings.dailyFocusTargetMin) || 0
   const focusPct = targetMin ? Math.min(100, (view.focusMin / targetMin) * 100) : 0
@@ -112,7 +134,7 @@ export default function CommandCenter({ onNavigate, onQuickAdd }) {
   }
 
   return (
-    <div className="mx-auto max-w-7xl space-y-4 p-5">
+    <div className="mx-auto max-w-7xl space-y-4 p-4 sm:p-5">
       {/* Hero */}
       <Panel glass className="overflow-hidden">
         <div className="pointer-events-none absolute inset-0 hero-gradient opacity-90" aria-hidden="true" />
@@ -134,8 +156,10 @@ export default function CommandCenter({ onNavigate, onQuickAdd }) {
               {name ? `, ${name}` : ''}
             </h2>
             <p className="mt-1.5 max-w-lg text-[0.8125rem] leading-relaxed text-muted">
-              {score === null
-                ? 'Nothing is scheduled for today yet. Capture your first task and NEXUS will start measuring your day from real activity.'
+              {view.todays.length === 0
+                ? view.openCount
+                  ? `Nothing is due today. ${view.openCount} open task${view.openCount === 1 ? '' : 's'} without a due date today — pick one, or plan your day.`
+                  : 'Nothing is due today. Capture a task and NEXUS will start measuring your day from real activity.'
                 : view.doneToday === 0
                   ? `${view.todays.length} task${view.todays.length === 1 ? '' : 's'} on the board today. Pick the highest priority one and start.`
                   : `${view.doneToday} of ${view.todays.length} of today's tasks are done. ${view.openCount} still open overall.`}
@@ -151,9 +175,11 @@ export default function CommandCenter({ onNavigate, onQuickAdd }) {
               <span className="flex items-center gap-1.5">
                 <Timer size={12} className="text-faint" /> {formatMinutes(view.focusMin)} focus today
               </span>
-              <span className="flex items-center gap-1.5">
-                <Flame size={12} className="text-faint" /> {view.streak}-day streak
-              </span>
+              {view.habitCount > 0 && (
+                <span className="flex items-center gap-1.5">
+                  <Repeat2 size={12} className="text-faint" /> {view.habitsDone}/{view.todaysHabits.length} habits today
+                </span>
+              )}
             </div>
           </div>
 
@@ -192,45 +218,49 @@ export default function CommandCenter({ onNavigate, onQuickAdd }) {
       </Panel>
 
       {/* Stat strip */}
-      <div className="flex flex-wrap gap-3">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <MiniStat
-          className="min-w-[11rem]"
+          
           icon={CheckCircle2}
           label="Today's tasks"
           value={`${view.doneToday}/${view.todays.length}`}
           sub={view.todays.length ? `${Math.round((view.doneToday / view.todays.length) * 100)}% complete` : 'nothing due'}
           pct={view.todays.length ? (view.doneToday / view.todays.length) * 100 : 0}
+          onClick={() => onNavigate('tasks')}
         />
         {widgets.focus && (
           <MiniStat
-            className="min-w-[11rem]"
+            
             icon={Timer}
             label="Focus time"
             value={formatMinutes(view.focusMin)}
             sub={targetMin ? `${Math.round(focusPct)}% of ${formatMinutes(targetMin)} target` : 'no target set'}
             pct={focusPct}
             tone={focusPct >= 100 ? 'ok' : 'accent'}
+            onClick={() => onNavigate('focus')}
           />
         )}
         {widgets.streak && (
           <MiniStat
-            className="min-w-[11rem]"
+            
             icon={Flame}
-            label="Habit streak"
-            value={`${view.streak}d`}
-            sub={view.habits ? `${view.habits} habit${view.habits === 1 ? '' : 's'} tracked` : 'habits arrive in Phase 3'}
-            pct={0}
-            tone={view.streak > 0 ? 'ok' : 'accent'}
+            label="Habits today"
+            value={view.todaysHabits.length ? `${view.habitsDone}/${view.todaysHabits.length}` : '—'}
+            sub={view.habitCount ? `Best current streak: ${view.bestStreak}` : 'No habits yet'}
+            pct={view.todaysHabits.length ? (view.habitsDone / view.todaysHabits.length) * 100 : 0}
+            tone={view.todaysHabits.length && view.habitsDone === view.todaysHabits.length ? 'ok' : 'accent'}
+            onClick={() => onNavigate('habits')}
           />
         )}
         {widgets.goals && (
           <MiniStat
-            className="min-w-[11rem]"
+            
             icon={Target}
             label="Goal progress"
             value={view.goalPct === null ? '—' : `${Math.round(view.goalPct)}%`}
-            sub={view.activeGoals.length ? `${view.activeGoals.length} active goal${view.activeGoals.length === 1 ? '' : 's'}` : 'goals arrive in Phase 3'}
+            sub={view.goalProgress.length ? `Average of ${view.goalProgress.length} active goal${view.goalProgress.length === 1 ? '' : 's'}` : 'No active goals'}
             pct={view.goalPct ?? 0}
+            onClick={() => onNavigate('goals')}
           />
         )}
       </div>
@@ -274,6 +304,107 @@ export default function CommandCenter({ onNavigate, onQuickAdd }) {
                   />
                 ))
               )}
+            </div>
+          </Panel>
+        )}
+
+        {/* Today's schedule */}
+        {widgets.schedule && (
+          <Panel>
+            <PanelHeader
+              title="Schedule"
+              subtitle={view.schedule.length ? 'Now and later today' : 'Nothing left on today’s planner'}
+              icon={CalendarDays}
+              action={
+                <Button variant="ghost" size="xs" onClick={() => onNavigate('planner')}>
+                  Planner
+                </Button>
+              }
+            />
+            <div className="mt-1 px-2 pb-3">
+              {view.schedule.length === 0 ? (
+                <EmptyState
+                  compact
+                  icon={CalendarDays}
+                  title="Your day is open"
+                  description={view.tomorrowBlocks ? `${view.tomorrowBlocks} block${view.tomorrowBlocks === 1 ? '' : 's'} planned for tomorrow.` : 'Use Auto-plan in the Daily Planner to schedule today’s tasks.'}
+                />
+              ) : (
+                <ul className="space-y-1">
+                  {view.schedule.map((b) => (
+                    <li key={`${b.id}-${b.startMin}`}>
+                      <button
+                        type="button"
+                        onClick={() => (b.kind === 'task' && b.taskId ? drawer.open(b.taskId) : onNavigate('planner'))}
+                        className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-line/[0.06]"
+                      >
+                        <span className={cn('h-6 w-[2px] shrink-0 rounded-full', b.kind === 'break' ? 'bg-ok' : b.kind === 'task' ? 'bg-accent' : 'bg-info')} />
+                        <span className="min-w-0 flex-1">
+                          <span className="flex items-center gap-1 truncate text-[0.8125rem] text-ink">
+                            {b.kind === 'break' && <Coffee size={11} className="text-ok" />}
+                            {b.label}
+                          </span>
+                          <span className="block font-mono text-[0.625rem] tabular-nums text-faint">
+                            {formatMin(b.startMin, settings.hour12 !== false)}–{formatMin(b.endMin, settings.hour12 !== false)}
+                          </span>
+                        </span>
+                        {b.current && <Badge tone="accent">Now</Badge>}
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </Panel>
+        )}
+
+        {/* Habits today */}
+        {widgets.habitsToday && view.habitCount > 0 && (
+          <Panel className="lg:col-span-2">
+            <PanelHeader
+              title="Habits today"
+              subtitle={`${view.habitsDone} of ${view.todaysHabits.length} done`}
+              icon={Repeat2}
+              action={
+                <Button variant="ghost" size="xs" onClick={() => onNavigate('habits')}>
+                  Habits
+                </Button>
+              }
+            />
+            <div className="grid gap-1.5 px-3 pb-3 pt-2 sm:grid-cols-2">
+              {view.todaysHabits.length === 0 && <p className="px-1 py-3 text-2xs text-faint">No habits are scheduled for today.</p>}
+              {view.todaysHabits.map(({ habit, done, streak }) => (
+                <button
+                  key={habit.id}
+                  type="button"
+                  aria-pressed={done}
+                  onClick={async () => {
+                    try {
+                      const nowDone = await toggleHabitDay(habit, today)
+                      if (nowDone) toast.success('Habit checked off', { description: habit.name })
+                    } catch (err) {
+                      toast.error('Could not update the habit', { description: err.message })
+                    }
+                  }}
+                  className={cn(
+                    'flex items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors',
+                    done ? 'border-ok/30 bg-ok/10' : 'hairline bg-sunken/40 hover:border-accent/35',
+                  )}
+                >
+                  <span
+                    className={cn('flex h-5 w-5 shrink-0 items-center justify-center rounded-md border', done ? 'border-ok bg-ok text-white' : 'hairline-strong')}
+                    style={!done ? { borderColor: habit.color } : undefined}
+                  >
+                    {done && <Check size={12} strokeWidth={3} />}
+                  </span>
+                  <span className={cn('min-w-0 flex-1 truncate text-[0.8125rem]', done ? 'text-muted line-through' : 'text-ink')}>{habit.name}</span>
+                  {streak > 0 && (
+                    <span className="flex shrink-0 items-center gap-0.5 font-mono text-2xs tabular-nums text-warn">
+                      <Flame size={11} /> {streak}
+                    </span>
+                  )}
+                </button>
+              ))}
             </div>
           </Panel>
         )}
@@ -394,7 +525,7 @@ export default function CommandCenter({ onNavigate, onQuickAdd }) {
       </div>
 
       <Modal open={customize} onClose={() => setCustomize(false)} size="sm" title="Customize widgets" icon={LayoutGrid}
-        subtitle="Visibility is stored locally in your settings.">
+        subtitle="Saved to your account, so every device shows the same dashboard.">
         <div className="space-y-1">
           {Object.entries(DEFAULT_WIDGETS).map(([key, def]) => (
             <Switch
@@ -413,18 +544,20 @@ export default function CommandCenter({ onNavigate, onQuickAdd }) {
 const WIDGET_LABELS = {
   score: 'Daily productivity score',
   today: "Today's tasks",
+  schedule: "Today's schedule",
+  habitsToday: 'Habits today',
   priorities: 'Priority queue',
   deadlines: 'Upcoming deadlines',
   weekly: 'Weekly progress',
   focus: 'Focus time stat',
-  streak: 'Habit streak stat',
+  streak: 'Habits stat',
   goals: 'Goal progress stat',
 }
 
-function MiniStat({ icon: Icon, label, value, sub, pct = 0, tone = 'accent', className }) {
+function MiniStat({ icon: Icon, label, value, sub, pct = 0, tone = 'accent', className, onClick }) {
   return (
-    <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}
-      className={cn('panel relative flex-1 overflow-hidden p-3.5', className)}>
+    <motion.button type="button" onClick={onClick} initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}
+      className={cn('panel relative flex-1 overflow-hidden p-3.5 text-left transition-colors hover:border-accent/35', className)}>
       <div className="flex items-center justify-between gap-2">
         <span className="text-2xs font-semibold uppercase tracking-[0.07em] text-muted">{label}</span>
         <span className={cn('flex h-6 w-6 items-center justify-center rounded-md border',
@@ -435,6 +568,6 @@ function MiniStat({ icon: Icon, label, value, sub, pct = 0, tone = 'accent', cla
       <p className="mt-2 font-mono text-[1.375rem] font-semibold leading-none tabular-nums text-ink">{value}</p>
       <p className="mt-1.5 truncate text-2xs text-muted">{sub}</p>
       <ProgressBar value={pct} size="xs" className="mt-2.5" tone={tone} />
-    </motion.div>
+    </motion.button>
   )
 }

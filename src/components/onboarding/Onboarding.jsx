@@ -1,10 +1,9 @@
 import { motion } from 'framer-motion'
-import { ArrowLeft, ArrowRight, Check, Monitor, Moon, Palette, Sparkles, Sun, User } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, Monitor, Moon, Palette, Sparkles, Sun } from 'lucide-react'
 import { useState } from 'react'
-import { db, setSetting } from '../../lib/db.js'
-import { loadDemoData } from '../../lib/demo.js'
 import { cn, hexToRgbTriplet, rgbTripletToHex } from '../../lib/utils.js'
 import { useSettings } from '../../store/SettingsContext.jsx'
+import { useAuth } from '../../store/AuthContext.jsx'
 import { Button } from '../ui/Button.jsx'
 import { Field, Input } from '../ui/Field.jsx'
 
@@ -19,37 +18,53 @@ const ACCENTS = [
   { name: 'Graphite', hex: '#94a3b8' },
 ]
 
-const STEPS = ['Welcome', 'Profile', 'Appearance', 'Data']
+const STEPS = ['Welcome', 'Profile', 'Appearance', 'Your day']
 
 export default function Onboarding({ onComplete }) {
   const { settings, update } = useSettings()
+  const { user, firebaseEnabled } = useAuth()
   const [step, setStep] = useState(0)
-  const [name, setName] = useState(settings.userName || '')
+  const [name, setName] = useState(settings.userName || user?.displayName || '')
   const [theme, setTheme] = useState(settings.theme === 'system' ? 'dark' : settings.theme)
   const [accentHex, setAccentHex] = useState(rgbTripletToHex(settings.accent))
-  const [demo, setDemo] = useState(false)
+  const [workStart, setWorkStart] = useState(settings.workStart)
+  const [workEnd, setWorkEnd] = useState(settings.workEnd)
+  const [focusTarget, setFocusTarget] = useState(String(settings.dailyFocusTargetMin))
+  const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
 
   const finish = async () => {
+    if (!workStart || !workEnd || workEnd <= workStart) {
+      setError('Work should end after it starts.')
+      return
+    }
+    const target = Math.round(Number(focusTarget))
+    if (!Number.isFinite(target) || target < 0 || target > 960) {
+      setError('The focus target must be between 0 and 960 minutes.')
+      return
+    }
     setBusy(true)
+    setError(null)
     try {
-      if (demo) await loadDemoData()
       await update({
-        onboarded: true,
         userName: name.trim(),
         theme,
         accent: hexToRgbTriplet(accentHex) || settings.accent,
-        demoDataLoaded: demo,
+        workStart,
+        workEnd,
+        dailyFocusTargetMin: target,
+        onboarded: true,
       })
-      await setSetting('onboardedAt', Date.now())
       onComplete?.()
+    } catch (err) {
+      setError(err?.message || 'Could not save your preferences.')
     } finally {
       setBusy(false)
     }
   }
 
   return (
-    <div className="relative flex h-full w-full items-center justify-center overflow-hidden bg-app p-6">
+    <div className="relative flex h-full w-full items-start justify-center overflow-y-auto bg-app p-4 sm:items-center sm:p-6">
       <div className="pointer-events-none absolute inset-0 hero-gradient noise" aria-hidden="true" />
 
       <motion.div
@@ -90,16 +105,17 @@ export default function Onboarding({ onComplete }) {
               <div className="space-y-2">
                 <h2 className="text-xl font-semibold tracking-tight text-ink">Welcome to NEXUS OS</h2>
                 <p className="text-[0.8125rem] leading-relaxed text-muted">
-                  A personal life operating system that runs entirely on this computer. No accounts, no cloud, no
-                  subscriptions — your data lives in your browser&apos;s local database and never leaves this machine.
+                  {firebaseEnabled
+                    ? 'A personal life operating system. Everything works offline on this device and syncs privately to your account, so the same data is on your laptop and your phone.'
+                    : 'A personal life operating system that runs entirely in this browser. Cloud sync is not configured, so your data stays on this device.'}
                 </p>
               </div>
               <ul className="space-y-2 rounded-xl border hairline bg-sunken/50 p-4">
                 {[
                   'Tasks, planning, focus sessions and habits',
-                  'Goals, XP and a private journal',
+                  'Goals with milestones and a private journal',
                   'Honest analytics built only from your real activity',
-                  'Full JSON backup and restore',
+                  'A knowledge vault and full JSON backup and restore',
                 ].map((line) => (
                   <li key={line} className="flex items-start gap-2.5 text-2xs text-muted">
                     <Check size={13} className="mt-0.5 shrink-0 text-accent" strokeWidth={2.6} />
@@ -114,17 +130,18 @@ export default function Onboarding({ onComplete }) {
             <div className="space-y-5">
               <div>
                 <h2 className="text-lg font-semibold tracking-tight text-ink">What should NEXUS call you?</h2>
-                <p className="mt-1 text-2xs text-muted">Used only in your local greeting. You can change it later.</p>
+                <p className="mt-1 text-2xs text-muted">Used for your greeting. You can change it later in Settings.</p>
               </div>
               <Field label="Your name" htmlFor="ob-name">
                 <Input
                   id="ob-name"
-                  data-autofocus
+                  autoFocus
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="e.g. Alex"
                   maxLength={40}
                   onKeyDown={(e) => e.key === 'Enter' && setStep(2)}
+                  autoComplete="given-name"
                 />
               </Field>
               <div className="rounded-xl border hairline bg-sunken/50 p-3.5">
@@ -140,7 +157,7 @@ export default function Onboarding({ onComplete }) {
             <div className="space-y-5">
               <div>
                 <h2 className="text-lg font-semibold tracking-tight text-ink">Make it yours</h2>
-                <p className="mt-1 text-2xs text-muted">Theme and accent colour are applied instantly.</p>
+                <p className="mt-1 text-2xs text-muted">Theme and accent colour are applied instantly and saved for this device.</p>
               </div>
 
               <Field label="Theme">
@@ -204,45 +221,26 @@ export default function Onboarding({ onComplete }) {
           {step === 3 && (
             <div className="space-y-5">
               <div>
-                <h2 className="text-lg font-semibold tracking-tight text-ink">Start clean or see a demo?</h2>
+                <h2 className="text-lg font-semibold tracking-tight text-ink">Shape your day</h2>
                 <p className="mt-1 text-2xs text-muted">
-                  Demo records are clearly tagged and can be removed in one click from Settings.
+                  The planner schedules work inside these hours, and the focus target feeds your daily score. Both can be changed later.
                 </p>
               </div>
-              <div className="space-y-2">
-                {[
-                  {
-                    id: false,
-                    title: 'Start empty',
-                    body: 'A clean database. Every number you see will come from your own activity.',
-                    icon: User,
-                  },
-                  {
-                    id: true,
-                    title: 'Load demo data',
-                    body: 'A week of sample tasks, focus sessions, habits and notes so you can explore the interface. Tagged as demo.',
-                    icon: Sparkles,
-                  },
-                ].map((opt) => (
-                  <button
-                    key={String(opt.id)}
-                    type="button"
-                    onClick={() => setDemo(opt.id)}
-                    className={cn(
-                      'flex w-full items-start gap-3 rounded-xl border p-3.5 text-left transition-colors',
-                      demo === opt.id ? 'border-accent/50 bg-accent-soft' : 'hairline bg-sunken/50 hover:border-line/25',
-                    )}
-                  >
-                    <span className={cn('mt-0.5 shrink-0', demo === opt.id ? 'text-accent' : 'text-faint')}>
-                      <opt.icon size={16} />
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block text-[0.8125rem] font-medium text-ink">{opt.title}</span>
-                      <span className="mt-0.5 block text-2xs leading-relaxed text-muted">{opt.body}</span>
-                    </span>
-                  </button>
-                ))}
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Work starts" htmlFor="ob-start">
+                  <Input id="ob-start" type="time" value={workStart} onChange={(e) => setWorkStart(e.target.value)} />
+                </Field>
+                <Field label="Work ends" htmlFor="ob-end">
+                  <Input id="ob-end" type="time" value={workEnd} onChange={(e) => setWorkEnd(e.target.value)} />
+                </Field>
               </div>
+              <Field label="Daily focus target (minutes)" htmlFor="ob-focus" hint="0 turns the target off.">
+                <Input id="ob-focus" type="number" inputMode="numeric" min="0" max="960" step="15" value={focusTarget} onChange={(e) => setFocusTarget(e.target.value)} />
+              </Field>
+              {error && <p role="alert" className="text-2xs font-medium text-danger">{error}</p>}
+              <p className="rounded-xl border hairline bg-sunken/50 p-3 text-2xs leading-relaxed text-muted">
+                You start with a clean slate — every number in NEXUS OS comes from your own activity.
+              </p>
             </div>
           )}
         </div>
@@ -269,4 +267,3 @@ export default function Onboarding({ onComplete }) {
   )
 }
 
-export { db }

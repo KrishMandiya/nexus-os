@@ -1,8 +1,14 @@
+import { useLiveQuery } from 'dexie-react-hooks'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
-import { DEFAULT_SETTINGS, getAllSettings, setSetting as persistSetting } from '../lib/db.js'
+import { DEFAULT_SETTINGS, db, setSetting as persistSetting } from '../lib/db.js'
+import { DEVICE_PREF_KEYS, loadDevicePrefs, saveDevicePref } from '../lib/devicePrefs.js'
 import { relativeLuminance, shiftTriplet } from '../lib/utils.js'
 
-const SettingsContext = createContext(null)
+/* ------------------------------------------------------------------ */
+/* Device preferences (theme, accent, layout) — available before login */
+/* ------------------------------------------------------------------ */
+
+const DevicePrefsContext = createContext(null)
 
 function applyTheme(theme) {
   const root = document.documentElement
@@ -10,6 +16,7 @@ function applyTheme(theme) {
   const dark = theme === 'dark' || (theme === 'system' && systemDark)
   root.classList.toggle('dark', dark)
   root.style.colorScheme = dark ? 'dark' : 'light'
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#08090c' : '#f8f9fb')
   return dark
 }
 
@@ -22,52 +29,73 @@ function applyAccent(triplet, dark) {
   root.style.setProperty('--c-accent-ink', accentInk)
 }
 
-export function SettingsProvider({ children }) {
-  const [settings, setSettings] = useState(DEFAULT_SETTINGS)
-  const [ready, setReady] = useState(false)
+export function DevicePrefsProvider({ children }) {
+  const [prefs, setPrefs] = useState(loadDevicePrefs)
+  const [systemDark, setSystemDark] = useState(() => window.matchMedia('(prefers-color-scheme: dark)').matches)
 
   useEffect(() => {
-    let alive = true
-    getAllSettings().then((loaded) => {
-      if (!alive) return
-      setSettings(loaded)
-      setReady(true)
-    })
-    return () => {
-      alive = false
-    }
-  }, [])
-
-  const dark = useMemo(() => applyTheme(settings.theme), [settings.theme, ready])
-
-  useEffect(() => {
-    applyAccent(settings.accent || DEFAULT_SETTINGS.accent, dark)
-  }, [settings.accent, dark])
-
-  useEffect(() => {
-    if (settings.theme !== 'system') return undefined
     const mq = window.matchMedia('(prefers-color-scheme: dark)')
-    const onChange = () => applyTheme('system')
+    const onChange = () => setSystemDark(mq.matches)
     mq.addEventListener('change', onChange)
     return () => mq.removeEventListener('change', onChange)
-  }, [settings.theme])
-
-  const update = useCallback(async (patch) => {
-    const entries = Object.entries(patch)
-    setSettings((prev) => {
-      const next = { ...prev }
-      for (const [k, v] of entries) next[k] = v
-      return next
-    })
-    await Promise.all(entries.map(([k, v]) => persistSetting(k, v)))
   }, [])
 
-  const setSetting = useCallback(async (key, value) => {
-    await update({ [key]: value })
-  }, [update])
+  const dark = useMemo(() => applyTheme(prefs.theme), [prefs.theme, systemDark]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const value = useMemo(() => ({ settings, setSetting, update, ready, dark }), [settings, setSetting, update, ready, dark])
+  useEffect(() => {
+    applyAccent(prefs.accent, dark)
+  }, [prefs.accent, dark])
 
+  const setPref = useCallback((key, value) => {
+    saveDevicePref(key, value)
+    setPrefs((prev) => ({ ...prev, [key]: value }))
+  }, [])
+
+  const value = useMemo(() => ({ prefs, setPref, dark }), [prefs, setPref, dark])
+  return <DevicePrefsContext.Provider value={value}>{children}</DevicePrefsContext.Provider>
+}
+
+export function useDevicePrefs() {
+  const ctx = useContext(DevicePrefsContext)
+  if (!ctx) throw new Error('useDevicePrefs must be used inside DevicePrefsProvider')
+  return ctx
+}
+
+/* ------------------------------------------------------------------ */
+/* Settings = account-wide (synced) + device prefs, one API            */
+/* ------------------------------------------------------------------ */
+
+const SettingsContext = createContext(null)
+
+export function SettingsProvider({ children }) {
+  const { prefs, setPref, dark } = useDevicePrefs()
+  // Live query: a change made on another device appears here as soon as it syncs.
+  const rows = useLiveQuery(() => db.settings.toArray(), [])
+
+  const settings = useMemo(() => {
+    const account = {}
+    for (const row of rows || []) account[row.id] = row.value
+    return { ...DEFAULT_SETTINGS, ...account, ...prefs }
+  }, [rows, prefs])
+
+  const update = useCallback(
+    async (patch) => {
+      const writes = []
+      for (const [key, value] of Object.entries(patch)) {
+        if (DEVICE_PREF_KEYS.has(key)) setPref(key, value)
+        else writes.push(persistSetting(key, value))
+      }
+      await Promise.all(writes)
+    },
+    [setPref],
+  )
+
+  const setSetting = useCallback((key, value) => update({ [key]: value }), [update])
+
+  const value = useMemo(
+    () => ({ settings, setSetting, update, ready: rows !== undefined, dark }),
+    [settings, setSetting, update, rows, dark],
+  )
   return <SettingsContext.Provider value={value}>{children}</SettingsContext.Provider>
 }
 

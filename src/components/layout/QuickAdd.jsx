@@ -19,14 +19,28 @@ export default function QuickAdd({ open, onClose }) {
   const inputRef = useRef(null)
   const toast = useToast()
 
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+
   useEffect(() => {
-    if (open) {
-      setValue('')
-      setError(null)
-      const t = setTimeout(() => inputRef.current?.focus(), 50)
-      return () => clearTimeout(t)
+    if (!open) return undefined
+    const onClose = () => onCloseRef.current?.()
+    setValue('')
+    setError(null)
+    const previouslyFocused = document.activeElement
+    const t = setTimeout(() => inputRef.current?.focus(), 50)
+    const onKey = (e) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation()
+        onClose?.()
+      }
     }
-    return undefined
+    document.addEventListener('keydown', onKey, true)
+    return () => {
+      clearTimeout(t)
+      document.removeEventListener('keydown', onKey, true)
+      if (previouslyFocused instanceof HTMLElement) previouslyFocused.focus?.()
+    }
   }, [open])
 
   const parsed = useMemo(() => parseQuickInput(value), [value])

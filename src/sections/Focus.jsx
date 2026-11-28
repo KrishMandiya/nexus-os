@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks'
 import { motion } from 'framer-motion'
 import {
+  Bell,
   CircleStop,
   Expand,
   Gauge,
@@ -14,15 +15,14 @@ import {
   Timer,
   Volume2,
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { db } from '../lib/db.js'
 import { dateKey, formatTime, lastNDays, todayKey } from '../lib/date.js'
 import {
-  configureFocus,
-  onPhaseEnd,
   pauseFocus,
   resetFocus,
   resumeFocus,
+  setCustomMinutes,
   setFocusMode,
   setFocusTask,
   skipPhase,
@@ -55,13 +55,7 @@ const PHASE_META = {
 }
 
 function useAmbient() {
-  return useMemo(() => getAmbientSnapshot(), [useAmbientVersion()])
-}
-
-function useAmbientVersion() {
-  const [v, setV] = useState(0)
-  useEffect(() => subscribeAmbient(() => setV((x) => x + 1)), [])
-  return v
+  return useSyncExternalStore(subscribeAmbient, getAmbientSnapshot)
 }
 
 function TimerRing({ progress, phase, status, size = 320 }) {
@@ -111,34 +105,26 @@ export default function Focus() {
   const ambient = useAmbient()
   const [zen, setZen] = useState(false)
   const [isFullscreen, setIsFullscreen] = useState(false)
-  const [customMin, setCustomMin] = useState(25)
+  const customMin = f.customMin || 25
+  const setCustomMin = setCustomMinutes
+  const [notifyPermission, setNotifyPermission] = useState(() => (typeof Notification === 'undefined' ? 'unsupported' : Notification.permission))
   const shellRef = useRef(null)
 
-  const sessions = useLiveQuery(() => db.focusSessions.orderBy('endedAt').reverse().limit(80).toArray(), [])
-  const tasks = useLiveQuery(() => db.tasks.where('status').equals('active').toArray(), [])
+  // Enough history for the 7-day chart even on heavy days.
+  const sessions = useLiveQuery(() => db.focusSessions.where('endedAt').above(Date.now() - 8 * 86400000).reverse().sortBy('endedAt'), [])
+  // All tasks (not only active) so history can still name tasks completed since.
+  const tasks = useLiveQuery(() => db.tasks.toArray(), [])
 
-  useEffect(() => {
-    configureFocus({
-      pomodoroMin: settings.pomodoroMin,
-      shortBreakMin: settings.shortBreakMin,
-      longBreakMin: settings.longBreakMin,
-      longBreakEvery: settings.longBreakEvery,
-    })
-  }, [settings.pomodoroMin, settings.shortBreakMin, settings.longBreakMin, settings.longBreakEvery])
-
-  useEffect(
-    () =>
-      onPhaseEnd(({ phase, recovered }) => {
-        if (phase === 'focus') {
-          toast.success(recovered ? 'Focus session recorded' : 'Focus session complete', {
-            description: recovered ? 'It finished while you were away — time saved to history.' : 'Break is starting. Step away from the screen.',
-          })
-        } else {
-          toast.info('Break over', { description: 'Ready for the next focus session?' })
-        }
-      }),
-    [toast],
-  )
+  const askNotifications = async () => {
+    try {
+      const result = await Notification.requestPermission()
+      setNotifyPermission(result)
+      if (result === 'granted') toast.success('Notifications on', { description: 'You will be notified when a session ends while NEXUS is in the background.' })
+      else toast.info('Notifications are blocked', { description: 'You can allow them later in your browser’s site settings.' })
+    } catch {
+      toast.error('This browser does not support notifications here.')
+    }
+  }
 
   // Fullscreen <-> zen sync
   useEffect(() => {
@@ -191,6 +177,7 @@ export default function Focus() {
   }, [sessions])
 
   const taskMap = useMemo(() => new Map((tasks || []).map((t) => [t.id, t])), [tasks])
+  const activeTasks = useMemo(() => (tasks || []).filter((t) => t.status === 'active' && !t.parentId), [tasks])
   const phaseMeta = PHASE_META[f.phase] || PHASE_META.focus
   const displaySec = f.mode === 'stopwatch' ? Math.floor(f.elapsedSec) : Math.ceil(f.remainingSec)
   const cycleDone = f.completedFocus % settings.longBreakEvery
@@ -247,7 +234,7 @@ export default function Focus() {
         </div>
       )}
 
-      <div className={cn('flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-5 no-scrollbar lg:flex-row lg:overflow-hidden', zen && 'items-center justify-center overflow-hidden p-0')}>
+      <div className={cn('flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4 no-scrollbar sm:p-5 lg:flex-row lg:overflow-hidden', zen && 'items-center justify-center overflow-hidden p-0')}>
         {/* Stage */}
         <div className="flex shrink-0 flex-col items-center justify-center gap-6 lg:min-h-0 lg:min-w-0 lg:flex-1 lg:shrink lg:overflow-y-auto lg:no-scrollbar">
           {/* Mode selection (idle only) */}
@@ -332,11 +319,11 @@ export default function Focus() {
               {Array.from({ length: settings.longBreakEvery }).map((_, i) => (
                 <span
                   key={i}
-                  className={cn('h-1.5 w-1.5 rounded-full transition-colors', i < cycleDone || (f.completedFocus > 0 && f.completedFocus % settings.longBreakEvery === 0 && f.status === 'idle' && cycleDone === 0 && f.completedFocus > 0) ? 'bg-accent' : 'bg-line/20')}
+                  className={cn('h-1.5 w-1.5 rounded-full transition-colors', i < cycleDone || (cycleDone === 0 && f.completedFocus > 0 && f.phase === 'longBreak') ? 'bg-accent' : 'bg-line/20')}
                   title={`Pomodoro ${i + 1} of ${settings.longBreakEvery}`}
                 />
               ))}
-              <span className="ml-1.5 text-[0.625rem] text-faint">{f.completedFocus} completed today-cycle</span>
+              <span className="ml-1.5 text-[0.625rem] text-faint">{f.completedFocus} pomodoro{f.completedFocus === 1 ? '' : 's'} this cycle</span>
             </div>
           )}
 
@@ -344,7 +331,7 @@ export default function Focus() {
           <div className="flex items-center gap-2.5">
             {!running ? (
               <Button variant="primary" size="lg" onClick={start} className="min-w-36 justify-center text-sm">
-                <Play size={16} /> Start {f.mode === 'stopwatch' ? 'stopwatch' : 'focus'}
+                <Play size={16} /> Start {f.mode === 'stopwatch' ? 'stopwatch' : f.phase !== 'focus' ? 'break' : 'focus'}
               </Button>
             ) : (
               <>
@@ -385,19 +372,25 @@ export default function Focus() {
                 aria-label="Focus on task"
                 value={f.taskId ?? ''}
                 onChange={(e) => {
-                  const t = (tasks || []).find((x) => x.id === Number(e.target.value))
+                  const t = activeTasks.find((x) => x.id === e.target.value)
                   setFocusTask(t || null)
                 }}
                 className="h-8 w-auto max-w-[14rem] text-2xs"
               >
                 <option value="">No specific task</option>
-                {(tasks || []).filter((t) => !t.parentId).map((t) => (
+                {f.taskId && !activeTasks.some((t) => t.id === f.taskId) && <option value={f.taskId}>{f.taskTitle || 'Previous task'}</option>}
+                {activeTasks.map((t) => (
                   <option key={t.id} value={t.id}>
                     {t.title}
                   </option>
                 ))}
               </Select>
-              <div className="flex items-center gap-1 rounded-xl border hairline bg-sunken/50 p-1">
+              {notifyPermission === 'default' && settings.focusNotifications && (
+                <Button variant="ghost" size="sm" onClick={askNotifications} title="Get a notification when a session ends in the background">
+                  <Bell size={13} /> Notify me
+                </Button>
+              )}
+              <div className="flex flex-wrap items-center justify-center gap-1 rounded-xl border hairline bg-sunken/50 p-1">
                 <button
                   type="button"
                   onClick={toggleAmbient}
@@ -510,7 +503,7 @@ export default function Focus() {
                         <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', s.kind === 'break' ? 'bg-ok' : 'bg-accent')} />
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-2xs font-medium text-ink">
-                            {s.kind === 'break' ? 'Break' : task?.title || s.taskId ? 'Task session' : 'Focus'}
+                            {s.kind === 'break' ? 'Break' : task?.title || (s.taskId ? 'Deleted task' : 'Focus session')}
                           </p>
                           <p className="font-mono text-[0.5625rem] tabular-nums text-faint">
                             {formatTime(new Date(s.startedAt))} → {formatTime(new Date(s.endedAt))}

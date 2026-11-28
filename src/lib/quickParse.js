@@ -1,4 +1,4 @@
-import { addDaysKey, dateKey, todayKey } from './date.js'
+import { addDays, addDaysKey, dateKey, todayKey } from './date.js'
 
 const DAY_NAMES = {
   sun: 0, sunday: 0, mon: 1, monday: 1, tue: 2, tues: 2, tuesday: 2,

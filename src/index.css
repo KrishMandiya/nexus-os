@@ -212,3 +212,32 @@ body.nexus-dragging * {
   user-select: none !important;
   -webkit-user-select: none !important;
 }
+
+/* Keyboard users can jump straight past the navigation. */
+.skip-link {
+  position: absolute;
+  left: 0.75rem;
+  top: -3rem;
+  z-index: 200;
+  border-radius: 0.5rem;
+  background: rgb(var(--c-accent));
+  color: rgb(var(--c-accent-ink));
+  padding: 0.5rem 0.75rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  transition: top 0.15s;
+}
+.skip-link:focus {
+  top: 0.75rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

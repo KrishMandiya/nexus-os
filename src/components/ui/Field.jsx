@@ -1,18 +1,21 @@
 import { forwardRef } from 'react'
 import { cn } from '../../lib/utils.js'
 
+// Width defaults to full unless the caller passes its own w-* class.
+const width = (className) => (/(^|\s)w-/.test(className || '') ? '' : 'w-full')
+
 const base =
-  'w-full rounded-xl border bg-sunken/60 px-3 text-sm text-ink placeholder:text-faint ' +
+  'rounded-xl border bg-sunken/60 px-3 text-sm text-ink placeholder:text-faint ' +
   'transition-[border-color,background-color,box-shadow] duration-150 ease-smooth ' +
   'focus:border-accent/55 focus:bg-sunken focus:outline-none focus:ring-4 focus:ring-accent/12 ' +
   'disabled:cursor-not-allowed disabled:opacity-50'
 
 export const Input = forwardRef(function Input({ className, invalid, ...props }, ref) {
   return (
-    <label className="relative block">
+    <label className={cn('relative', /(^|\s)w-auto/.test(className || '') ? 'inline-block' : 'block')}>
       <input
         ref={ref}
-        className={cn(base, 'h-9.5', invalid ? 'border-danger/60' : 'hairline', className)}
+        className={cn(base, width(className), 'h-9.5', invalid ? 'border-danger/60' : 'hairline', className)}
         {...props}
       />
     </label>
@@ -24,7 +27,7 @@ export const Textarea = forwardRef(function Textarea({ className, rows = 4, ...p
     <textarea
       ref={ref}
       rows={rows}
-      className={cn(base, 'hairline resize-y py-2.5 leading-relaxed', className)}
+      className={cn(base, width(className), 'hairline resize-y py-2.5 leading-relaxed', className)}
       {...props}
     />
   )
@@ -36,6 +39,7 @@ export const Select = forwardRef(function Select({ className, children, ...props
       ref={ref}
       className={cn(
         base,
+        width(className),
         'hairline h-9.5 cursor-pointer appearance-none bg-[length:14px] bg-[right_0.65rem_center] bg-no-repeat pr-8',
         className,
       )}

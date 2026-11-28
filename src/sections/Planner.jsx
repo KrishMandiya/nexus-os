@@ -18,7 +18,7 @@ import {
   Clock3,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { db, deleteBlock, updateBlock } from '../lib/db.js'
+import { addBlock, db, deleteBlock, detachOccurrence, updateBlock } from '../lib/db.js'
 import { addDaysKey, dueLabel, formatLongDate, parseKey, todayKey } from '../lib/date.js'
 import {
   blocksForDate,
@@ -195,11 +195,18 @@ export default function Planner({ onNavigate }) {
   }
 
   const commitPointer = async (session, p) => {
+    try {
+      await commitPointerUnsafe(session, p)
+    } catch (err) {
+      toast.error('Could not update the block', { description: err.message })
+    }
+  }
+
+  const commitPointerUnsafe = async (session, p) => {
     const list = effectiveRef.current || []
     const b = list.find((x) => x.id === session.id)
     if (!b) return
     if (session.mode === 'move') {
-      const duration = session.orig.endMin - session.orig.startMin
       const clashes = conflictsWith({ id: b.id, startMin: p.startMin, endMin: p.endMin }, list)
       if (clashes.length) {
         toast.error('Drop cancelled — schedule conflict', {
@@ -207,21 +214,8 @@ export default function Planner({ onNavigate }) {
         })
         return
       }
-      if (b.isOccurrence) {
-        const base = await db.timeBlocks.get(b.id)
-        await db.timeBlocks.add({
-          ...base,
-          date,
-          startMin: p.startMin,
-          endMin: p.endMin,
-          repeat: null,
-          exceptDates: [],
-          done: false,
-          doneDates: [],
-          createdAt: Date.now(),
-          updatedAt: Date.now(),
-        })
-        await updateBlock(b.id, { exceptDates: [...new Set([...(base.exceptDates || []), date])] })
+      if (b.repeat) {
+        await detachOccurrence(b.id, date, { startMin: p.startMin, endMin: p.endMin })
         toast.success('Occurrence moved', { description: 'The rest of the series is unchanged.' })
       } else {
         await updateBlock(b.id, { startMin: p.startMin, endMin: p.endMin })
@@ -235,10 +229,9 @@ export default function Planner({ onNavigate }) {
       toast.error('Resize cancelled — conflict', { description: `Would overlap "${blockTitle(clashes[0])}".` })
       return
     }
-    if (b.isOccurrence) {
-      const base = await db.timeBlocks.get(b.id)
-      await db.timeBlocks.add({ ...base, date, startMin: p.startMin, endMin: p.endMin, repeat: null, exceptDates: [], done: false, doneDates: [], createdAt: Date.now(), updatedAt: Date.now() })
-      await updateBlock(b.id, { exceptDates: [...new Set([...(base.exceptDates || []), date])] })
+    if (b.repeat) {
+      await detachOccurrence(b.id, date, { startMin: p.startMin, endMin: p.endMin })
+      toast.success('Occurrence resized', { description: 'The rest of the series is unchanged.' })
     } else {
       await updateBlock(b.id, { startMin: p.startMin, endMin: p.endMin })
     }
@@ -368,25 +361,12 @@ export default function Planner({ onNavigate }) {
       })
       return
     }
-    await db.timeBlocks.add({
-      date,
-      startMin,
-      endMin: startMin + duration,
-      kind: 'task',
-      taskId: t.id,
-      title: '',
-      notes: '',
-      repeat: null,
-      exceptDates: [],
-      done: false,
-      doneDates: [],
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-    })
-    await db.tasks.update(t.id, {
-      scheduledStart: new Date(`${date}T${String(Math.floor(startMin / 60)).padStart(2, '0')}:${String(startMin % 60).padStart(2, '0')}:00`).getTime(),
-      updatedAt: Date.now(),
-    })
+    try {
+      await addBlock({ date, startMin, endMin: startMin + duration, kind: 'task', taskId: t.id })
+    } catch (err) {
+      toast.error('Could not schedule the task', { description: err.message })
+      return
+    }
     toast.success('Task scheduled', {
       description: `${t.title} · ${fmt(startMin)}–${fmt(startMin + duration)}${t.estimateMinutes ? '' : ' (30m default — set an estimate for better plans)'}`,
     })
@@ -396,14 +376,17 @@ export default function Planner({ onNavigate }) {
 
   const toggleDone = async (b) => {
     const task = b.taskId ? taskMap.get(b.taskId) : null
-    const done = isDone(b)
-    if (done) {
-      await uncompleteBlock(b, task, date)
-      return
-    }
-    await completeBlock(b, task, date)
-    if (b.kind === 'task' && task) {
-      toast.success(task.recurrence?.freq ? `Occurrence completed · ${date}` : 'Task completed', { description: task.title })
+    try {
+      if (isDone(b)) {
+        await uncompleteBlock(b, task, date)
+        return
+      }
+      await completeBlock(b, task, date)
+      if (b.kind === 'task' && task) {
+        toast.success(task.recurrence?.freq ? `Occurrence completed · ${date}` : 'Task completed', { description: task.title })
+      }
+    } catch (err) {
+      toast.error('Could not update the block', { description: err.message })
     }
   }
 
@@ -422,13 +405,13 @@ export default function Planner({ onNavigate }) {
   }
 
   const unschedule = async (b) => {
-    if (b.isOccurrence) {
+    if (b.repeat) {
       const base = await db.timeBlocks.get(b.id)
+      if (!base) return
       await updateBlock(b.id, { exceptDates: [...new Set([...(base.exceptDates || []), date])] })
       toast.info('Occurrence removed', { description: 'The rest of the series is unchanged.' })
     } else {
       await deleteBlock(b.id)
-      if (b.kind === 'task' && b.taskId) await db.tasks.update(b.taskId, { scheduledStart: null, updatedAt: Date.now() })
       toast.info('Block removed')
     }
   }
@@ -451,7 +434,6 @@ export default function Planner({ onNavigate }) {
     if (mode === 'occurrence') await unschedule(b)
     else {
       await deleteBlock(b.id)
-      if (b.kind === 'task' && b.taskId) await db.tasks.update(b.taskId, { scheduledStart: null, updatedAt: Date.now() })
       toast.info('Repeating block deleted', { description: 'The whole series was removed.' })
     }
   }
@@ -467,7 +449,7 @@ export default function Planner({ onNavigate }) {
     const onSchedule = (e) => {
       const id = e.detail
       setEditing(null)
-      setDefaults({ date, kind: 'task', taskId: String(id), startMin: Math.max(bounds.start, snap(nowMin ?? bounds.start + 9 * 60, 15)) })
+      setDefaults({ date, kind: 'task', taskId: id, startMin: Math.max(bounds.start, snap(nowMin ?? bounds.start + 9 * 60, 15)) })
       setFormOpen(true)
     }
     window.addEventListener('nexus:schedule-task', onSchedule)
@@ -488,7 +470,7 @@ export default function Planner({ onNavigate }) {
   const view = settings.plannerView || 'full'
 
   return (
-    <div className="mx-auto flex h-full max-w-6xl flex-col gap-4 p-5">
+    <div className="mx-auto flex h-full max-w-6xl flex-col gap-4 p-4 sm:p-5">
       {/* Header */}
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex items-center gap-1">
@@ -498,7 +480,7 @@ export default function Planner({ onNavigate }) {
           <Button variant={date === today ? 'subtleAccent' : 'secondary'} size="sm" onClick={() => setDate(today)}>
             Today
           </Button>
-          <Button variant="secondary" size="sm" onClick={() => setDate(addDaysKey(date, 1))}>
+          <Button variant={date === addDaysKey(today, 1) ? 'subtleAccent' : 'secondary'} size="sm" onClick={() => setDate(addDaysKey(today, 1))}>
             Tomorrow
           </Button>
           <Button variant="ghost" size="icon" aria-label="Next day" onClick={() => setDate(addDaysKey(date, 1))}>
@@ -706,7 +688,7 @@ export default function Planner({ onNavigate }) {
                           </>
                         )}
                       </div>
-                      <div className="absolute right-1 top-1 flex shrink-0 items-center gap-0.5 rounded-md bg-surface/70 opacity-0 backdrop-blur-sm transition-opacity group-hover:opacity-100" onPointerDown={(e) => e.stopPropagation()}>
+                      <div className="absolute right-1 top-1 flex shrink-0 items-center gap-0.5 rounded-md bg-surface/70 backdrop-blur-sm transition-opacity focus-within:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100" onPointerDown={(e) => e.stopPropagation()}>
                         {b.kind === 'task' && task && (
                           <button type="button" title="Focus on this task" aria-label="Focus on this task" onClick={(e) => { e.stopPropagation(); focusOn(b) }} className="rounded p-0.5 text-faint hover:bg-line/10 hover:text-accent">
                             <Play size={11} />
@@ -812,8 +794,8 @@ export default function Planner({ onNavigate }) {
                           type="button"
                           title="Schedule with the planner form"
                           aria-label={`Schedule ${t.title}`}
-                          onClick={(e) => { e.stopPropagation(); setEditing(null); setDefaults({ date, kind: 'task', taskId: String(t.id), startMin: Math.max(bounds.start, Math.min(snap((nowMin ?? bounds.start) + 15, 15), bounds.end - 15)) }); setFormOpen(true) }}
-                          className="rounded-md p-1 text-faint opacity-0 transition-opacity hover:bg-accent-soft hover:text-accent group-hover:opacity-100"
+                          onClick={(e) => { e.stopPropagation(); setEditing(null); setDefaults({ date, kind: 'task', taskId: t.id, startMin: Math.max(bounds.start, Math.min(snap((nowMin ?? bounds.start) + 15, 15), bounds.end - 15)) }); setFormOpen(true) }}
+                          className="rounded-md p-1 text-faint transition-opacity hover:bg-accent-soft hover:text-accent focus:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100"
                         >
                           <Plus size={12} />
                         </button>

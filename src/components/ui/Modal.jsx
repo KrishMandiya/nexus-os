@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { AlertTriangle, X } from 'lucide-react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { cn } from '../../lib/utils.js'
 import { Button } from './Button.jsx'
 
@@ -11,15 +11,35 @@ const SIZES = {
   full: 'max-w-5xl',
 }
 
+// Open dialogs, top-most last. Only the top dialog reacts to Escape/Tab.
+const stack = []
+
 export function Modal({ open, onClose, title, subtitle, icon: Icon, size = 'md', children, footer, className }) {
   const panelRef = useRef(null)
+  const idRef = useRef(Symbol('modal'))
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+
+  // Register in the stack and restore focus to the opener on close.
+  useEffect(() => {
+    if (!open) return undefined
+    const id = idRef.current
+    const opener = document.activeElement
+    stack.push(id)
+    return () => {
+      const i = stack.indexOf(id)
+      if (i >= 0) stack.splice(i, 1)
+      if (opener instanceof HTMLElement && document.contains(opener)) opener.focus({ preventScroll: true })
+    }
+  }, [open])
 
   useEffect(() => {
     if (!open) return undefined
     const onKey = (e) => {
+      if (stack[stack.length - 1] !== idRef.current) return
       if (e.key === 'Escape') {
         e.stopPropagation()
-        onClose?.()
+        onCloseRef.current?.()
       }
       if (e.key === 'Tab' && panelRef.current) {
         const nodes = panelRef.current.querySelectorAll(
@@ -44,7 +64,7 @@ export function Modal({ open, onClose, title, subtitle, icon: Icon, size = 'md',
       document.removeEventListener('keydown', onKey, true)
       document.body.style.overflow = prevOverflow
     }
-  }, [open, onClose])
+  }, [open])
 
   // Autofocus must run once per open only: re-running it whenever the parent
   // re-renders (new onClose identity, clock ticks, live queries) steals focus
@@ -131,32 +151,58 @@ export function ConfirmDialog({
   confirmLabel = 'Confirm',
   cancelLabel = 'Cancel',
   tone = 'danger',
+  children,
 }) {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(null)
+
+  useEffect(() => {
+    if (open) {
+      setBusy(false)
+      setError(null)
+    }
+  }, [open])
+
+  const confirm = async () => {
+    if (busy) return
+    setBusy(true)
+    setError(null)
+    try {
+      await onConfirm?.()
+      onClose?.()
+    } catch (err) {
+      console.error('[nexus] action failed:', err)
+      setError(err?.message || 'That did not work. Please try again.')
+    } finally {
+      setBusy(false)
+    }
+  }
+
   return (
     <Modal
       open={open}
-      onClose={onClose}
+      onClose={busy ? undefined : onClose}
       size="sm"
       title={title}
       icon={AlertTriangle}
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" onClick={onClose} disabled={busy}>
             {cancelLabel}
           </Button>
-          <Button
-            variant={tone === 'danger' ? 'danger' : 'primary'}
-            onClick={async () => {
-              await onConfirm?.()
-              onClose?.()
-            }}
-          >
-            {confirmLabel}
+          <Button variant={tone === 'danger' ? 'danger' : 'primary'} onClick={confirm} disabled={busy}>
+            {busy ? 'Working…' : confirmLabel}
           </Button>
         </>
       }
     >
-      <p className="text-[0.8125rem] leading-relaxed text-muted">{message}</p>
+      {message && <p className="text-[0.8125rem] leading-relaxed text-muted">{message}</p>}
+      {children}
+      {error && (
+        <p role="alert" className="mt-2 text-2xs font-medium text-danger">
+          {error}
+        </p>
+      )}
     </Modal>
   )
 }

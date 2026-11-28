@@ -95,7 +95,7 @@ export default function BlockForm({ open, onClose, block, defaults, tasks = [], 
       startMin: form.startMin,
       endMin: form.endMin,
       kind: form.kind,
-      taskId: form.kind === 'task' ? Number(form.taskId) : null,
+      taskId: form.kind === 'task' ? form.taskId : null,
       title: form.kind === 'task' ? '' : form.title.trim(),
       notes: form.notes,
       repeat: form.repeat || null,
@@ -125,7 +125,7 @@ export default function BlockForm({ open, onClose, block, defaults, tasks = [], 
     if (Number.isFinite(mins) && mins >= 5) set({ endMin: form.startMin + Math.round(mins / 5) * 5 })
   }
 
-  const selectedTask = tasks.find((t) => t.id === Number(form.taskId))
+  const selectedTask = tasks.find((t) => t.id === form.taskId)
 
   return (
     <Modal
@@ -168,7 +168,7 @@ export default function BlockForm({ open, onClose, block, defaults, tasks = [], 
               data-autofocus
               value={form.taskId}
               onChange={(e) => {
-                const task = tasks.find((t) => t.id === Number(e.target.value))
+                const task = tasks.find((t) => t.id === e.target.value)
                 const est = Number(task?.estimateMinutes) || 30
                 set({ taskId: e.target.value, endMin: form.startMin + Math.max(5, Math.round(est / 5) * 5) })
               }}
@@ -219,7 +219,7 @@ export default function BlockForm({ open, onClose, block, defaults, tasks = [], 
               onChange={(e) => setDuration(e.target.value)}
             />
           </Field>
-          <Field label="Repeat" htmlFor="block-repeat" hint={block?.isOccurrence ? 'This block is one occurrence of a repeating series.' : undefined}>
+          <Field label="Repeat" htmlFor="block-repeat" hint={block?.repeat ? 'Edits here change every occurrence. Drag a single occurrence on the timeline to change only that day.' : undefined}>
             <Select id="block-repeat" value={form.repeat} onChange={(e) => set({ repeat: e.target.value })}>
               {REPEATS.map((r) => (
                 <option key={r.value} value={r.value}>

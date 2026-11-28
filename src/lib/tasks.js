@@ -1,4 +1,5 @@
 import { PRIORITY_WEIGHT } from './db.js'
+import { habitsForToday, isDayDone, logsByDate } from './habits.js'
 import { dateKey, diffDays, lastNDays, startOfWeek, todayKey } from './date.js'
 
 export const PRIORITY_META = {
@@ -47,6 +48,7 @@ export function sortByPriority(tasks) {
  * and their weights are renormalised so the score is never inflated.
  */
 export function productivityScore({ tasks, focusSessions = [], habits = [], habitLogs = [], settings }, today = todayKey()) {
+  const weekStartsMonday = settings?.weekStartsMonday !== false
   const parts = []
 
   const todays = todaysTasks(tasks, today)
@@ -87,9 +89,9 @@ export function productivityScore({ tasks, focusSessions = [], habits = [], habi
     })
   }
 
-  const scheduled = habits.filter((h) => !h.archived && habitIsScheduledToday(h, today))
+  const scheduled = habitsForToday(habits, habitLogs, today, weekStartsMonday)
   if (scheduled.length > 0) {
-    const done = scheduled.filter((h) => habitLogs.some((l) => l.habitId === h.id && l.date === today)).length
+    const done = scheduled.filter((h) => isDayDone(h, logsByDate(habitLogs.filter((l) => l.habitId === h.id)), today)).length
     parts.push({
       id: 'habits',
       label: 'Habits',
@@ -102,35 +104,6 @@ export function productivityScore({ tasks, focusSessions = [], habits = [], habi
   const totalWeight = parts.reduce((s, p) => s + p.weight, 0)
   const score = totalWeight === 0 ? null : (parts.reduce((s, p) => s + p.ratio * p.weight, 0) / totalWeight) * 100
   return { score: score === null ? null : Math.round(score), parts, totalWeight }
-}
-
-export function habitIsScheduledToday(habit, today = todayKey()) {
-  const freq = habit?.frequency || 'daily'
-  if (freq === 'daily') return true
-  const d = new Date(`${today}T00:00:00`)
-  if (freq === 'weekdays') {
-    const day = d.getDay()
-    return day >= 1 && day <= 5
-  }
-  if (freq === 'weekly') {
-    const days = habit.days || []
-    return days.length === 0 || days.includes(d.getDay())
-  }
-  return true
-}
-
-/** Consecutive days (ending today or yesterday) with at least one habit completed. */
-export function currentStreak(habitLogs, today = todayKey()) {
-  if (!habitLogs?.length) return 0
-  const doneDays = new Set(habitLogs.map((l) => l.date))
-  let cursor = doneDays.has(today) ? today : dateKey(new Date(new Date(`${today}T00:00:00`).getTime() - 86400000))
-  if (!doneDays.has(cursor)) return 0
-  let streak = 0
-  while (doneDays.has(cursor)) {
-    streak += 1
-    cursor = dateKey(new Date(new Date(`${cursor}T00:00:00`).getTime() - 86400000))
-  }
-  return streak
 }
 
 export function weeklyTaskSeries(tasks, days = 7, today = todayKey()) {
@@ -147,9 +120,9 @@ export function weeklyTaskSeries(tasks, days = 7, today = todayKey()) {
   })
 }
 
-export function weekProgress(tasks, today = todayKey()) {
-  const start = startOfWeek(new Date(`${today}T00:00:00`))
-  const startKey = dateKey(start)
+export function weekProgress(tasks, today = todayKey(), weekStartsMonday = true) {
+  const d = new Date(`${today}T00:00:00`)
+  const startKey = weekStartsMonday ? dateKey(startOfWeek(d)) : dateKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() - d.getDay()))
   const scoped = tasks.filter((t) => t.due && diffDays(t.due, startKey) >= 0 && diffDays(t.due, startKey) <= 6)
   const done = scoped.filter((t) => t.status === 'done').length
   return { total: scoped.length, done, pct: scoped.length ? (done / scoped.length) * 100 : 0 }

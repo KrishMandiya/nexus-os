@@ -14,29 +14,33 @@ import { formatClock } from './utils.js'
  *                the app was closed is recorded with its true end time and the
  *                engine goes idle (no phantom phases run while away).
  *
- * The engine is a module singleton, so navigating away from the Focus Room
- * keeps everything running.
+ * State is stored per account ("scope") and kept consistent across tabs via
+ * the `storage` event, so pausing in one tab pauses everywhere.
+ *
+ * Session ids are deterministic (`fs_<phaseStartedAt>`): if two tabs both
+ * notice the same phase ending, they write the same record instead of two.
  */
-
-const STATE_KEY = 'nexus.focus.state'
 
 const DEFAULT_SETTINGS = {
   pomodoroMin: 25,
   shortBreakMin: 5,
   longBreakMin: 15,
   longBreakEvery: 4,
+  autoStartBreaks: true,
+  focusNotifications: true,
 }
 
 function defaultState() {
   return {
-    v: 1,
+    v: 2,
     mode: 'pomodoro', // 'pomodoro' | 'custom' | 'stopwatch'
     phase: 'focus', // 'focus' | 'shortBreak' | 'longBreak'
     status: 'idle', // 'idle' | 'running' | 'paused'
     durationSec: DEFAULT_SETTINGS.pomodoroMin * 60,
+    customMin: 25,
     endsAt: null, // epoch ms while running (countdown modes)
-    remainingSec: DEFAULT_SETTINGS.pomodoroMin * 60, // while paused
-    accumSec: 0, // focused seconds banked before the current running stretch
+    remainingSec: DEFAULT_SETTINGS.pomodoroMin * 60, // while paused/idle
+    accumSec: 0, // seconds banked before the current running stretch (pauses excluded)
     lastResumedAt: null,
     swElapsedSec: 0, // stopwatch
     swStartedAt: null,
@@ -47,17 +51,22 @@ function defaultState() {
   }
 }
 
+let scope = 'local'
 let settings = { ...DEFAULT_SETTINGS }
 let state = defaultState()
-let listeners = new Set()
-let phaseEndCallbacks = new Set()
+const listeners = new Set()
+const phaseEndCallbacks = new Set()
+const errorCallbacks = new Set()
 let tickTimer = null
 let snapshot = null
 
+const stateKey = () => `nexus.focus.state.${scope}`
+const pendingKey = () => `nexus.focus.pending.${scope}`
+
 function loadState() {
   try {
-    const raw = JSON.parse(window.localStorage.getItem(STATE_KEY))
-    if (raw && raw.v === 1) return { ...defaultState(), ...raw }
+    const raw = JSON.parse(window.localStorage.getItem(stateKey()))
+    if (raw && raw.v === 2) return { ...defaultState(), ...raw }
   } catch {
     /* corrupted state — start fresh */
   }
@@ -66,24 +75,79 @@ function loadState() {
 
 function persist() {
   try {
-    window.localStorage.setItem(STATE_KEY, JSON.stringify(state))
+    window.localStorage.setItem(stateKey(), JSON.stringify(state))
   } catch {
     /* storage full/unavailable — timer still works in-memory */
   }
 }
 
-function recordSession({ kind, startedAt, endedAt, seconds, taskId }) {
-  if (!seconds || seconds < 1) return Promise.resolve()
-  return db.focusSessions
-    .add({
-      taskId: taskId ?? null,
-      kind,
-      startedAt: startedAt ?? endedAt,
-      endedAt,
-      seconds: Math.round(seconds),
-      demo: false,
-    })
-    .catch(() => undefined)
+function reportError(message, err) {
+  console.error(`[nexus-focus] ${message}`, err)
+  for (const cb of errorCallbacks) {
+    try {
+      cb(message)
+    } catch {
+      /* listener errors must not break the engine */
+    }
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Session recording                                                   */
+/* ------------------------------------------------------------------ */
+
+function readPending() {
+  try {
+    return JSON.parse(window.localStorage.getItem(pendingKey())) || []
+  } catch {
+    return []
+  }
+}
+
+function writePending(list) {
+  try {
+    if (list.length) window.localStorage.setItem(pendingKey(), JSON.stringify(list))
+    else window.localStorage.removeItem(pendingKey())
+  } catch {
+    /* ignore */
+  }
+}
+
+/**
+ * Saves a session. If the database is unavailable (e.g. the phase ended while
+ * signed out), the session is parked in localStorage and flushed later.
+ */
+async function recordSession({ kind, startedAt, endedAt, seconds, taskId }) {
+  if (!seconds || seconds < 1) return
+  const record = {
+    id: `fs_${Math.round(startedAt ?? endedAt)}`,
+    taskId: taskId ?? null,
+    kind, // 'focus' | 'break'
+    startedAt: Math.round(startedAt ?? endedAt),
+    endedAt: Math.round(endedAt),
+    seconds: Math.round(seconds),
+  }
+  if (!db) {
+    writePending([...readPending().filter((r) => r.id !== record.id), record])
+    return
+  }
+  try {
+    await db.focusSessions.put(record)
+  } catch (err) {
+    writePending([...readPending().filter((r) => r.id !== record.id), record])
+    reportError('A focus session could not be saved yet; it will be retried.', err)
+  }
+}
+
+async function flushPendingSessions() {
+  const pending = readPending()
+  if (!pending.length || !db) return
+  try {
+    await db.focusSessions.bulkPut(pending)
+    writePending([])
+  } catch (err) {
+    reportError('Saved focus sessions could not be written to the database.', err)
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -115,18 +179,21 @@ function buildSnapshot() {
   return { ...state, remainingSec, elapsedSec, progress, focusedSec: focusedSoFar(now), now }
 }
 
-function commit() {
-  persist()
+function emit() {
   snapshot = buildSnapshot()
   updateTitle()
   for (const fn of listeners) fn()
 }
 
+function commit() {
+  persist()
+  emit()
+}
+
 function ensureTick() {
   const needTick = state.status === 'running'
-  if (needTick && !tickTimer) {
-    tickTimer = setInterval(tick, 250)
-  } else if (!needTick && tickTimer) {
+  if (needTick && !tickTimer) tickTimer = setInterval(tick, 250)
+  else if (!needTick && tickTimer) {
     clearInterval(tickTimer)
     tickTimer = null
   }
@@ -136,13 +203,9 @@ function ensureTick() {
 /* Phase lifecycle                                                     */
 /* ------------------------------------------------------------------ */
 
-function nextBreakPhase() {
-  return (state.completedFocus + 1) % settings.longBreakEvery === 0 ? 'longBreak' : 'shortBreak'
-}
-
-function breakSeconds(phase) {
-  return (phase === 'longBreak' ? settings.longBreakMin : settings.shortBreakMin) * 60
-}
+const breakSeconds = (phase) => (phase === 'longBreak' ? settings.longBreakMin : settings.shortBreakMin) * 60
+const breakAfter = (completed) => (completed % settings.longBreakEvery === 0 ? 'longBreak' : 'shortBreak')
+const idleFocusDuration = () => (state.mode === 'custom' ? Math.max(1, state.customMin) * 60 : settings.pomodoroMin * 60)
 
 function startRunningPhase(phase, durationSec, now) {
   state.phase = phase
@@ -155,44 +218,51 @@ function startRunningPhase(phase, durationSec, now) {
   state.phaseStartedAt = now
 }
 
+function goIdle(phase = 'focus') {
+  state.phase = phase
+  state.status = 'idle'
+  state.durationSec = phase === 'focus' ? idleFocusDuration() : breakSeconds(phase)
+  state.remainingSec = state.durationSec
+  state.accumSec = 0
+  state.endsAt = null
+  state.lastResumedAt = null
+  state.phaseStartedAt = null
+}
+
+function notify(title, body) {
+  if (!settings.focusNotifications) return
+  try {
+    if (typeof Notification !== 'undefined' && Notification.permission === 'granted' && document.visibilityState !== 'visible') {
+      new Notification(title, { body, tag: 'nexus-focus', silent: false })
+    }
+  } catch {
+    /* notifications unsupported in this context */
+  }
+}
+
 /** A countdown phase reached its end (either live or while the app was closed). */
 function finishPhase(now, { recovered = false } = {}) {
   const kind = state.phase === 'focus' ? 'focus' : 'break'
   recordSession({
     kind,
-    startedAt: state.phaseStartedAt,
+    startedAt: state.phaseStartedAt ?? state.endsAt - state.durationSec * 1000,
     endedAt: state.endsAt,
     seconds: state.durationSec,
     taskId: kind === 'focus' ? state.taskId : null,
   })
   const endedPhase = state.phase
-  chime(kind)
+  if (!recovered) chime(kind)
 
   if (state.mode === 'pomodoro' && endedPhase === 'focus') {
     state.completedFocus += 1
-    if (recovered) {
-      // The break would have "run" while the app was closed — don't fake it.
-      state.phase = 'focus'
-      state.status = 'idle'
-      state.durationSec = settings.pomodoroMin * 60
-      state.remainingSec = state.durationSec
-      state.accumSec = 0
-      state.endsAt = null
-      state.lastResumedAt = null
-      state.phaseStartedAt = null
-    } else {
-      const phase = nextBreakPhaseAfterIncrement()
-      startRunningPhase(phase, breakSeconds(phase), now)
-    }
+    const next = breakAfter(state.completedFocus)
+    // A break that would have "run" while the app was closed is not faked.
+    if (recovered || !settings.autoStartBreaks) goIdle(recovered ? 'focus' : next)
+    else startRunningPhase(next, breakSeconds(next), now)
+    if (!recovered) notify('Focus session complete', settings.autoStartBreaks ? 'Break started.' : 'Time for a break.')
   } else {
-    state.phase = 'focus'
-    state.status = 'idle'
-    state.durationSec = state.mode === 'pomodoro' ? settings.pomodoroMin * 60 : state.durationSec
-    state.remainingSec = state.durationSec
-    state.accumSec = 0
-    state.endsAt = null
-    state.lastResumedAt = null
-    state.phaseStartedAt = null
+    goIdle('focus')
+    if (!recovered) notify(kind === 'focus' ? 'Focus session complete' : 'Break over', kind === 'focus' ? 'Nice work.' : 'Ready for the next session?')
   }
 
   for (const cb of phaseEndCallbacks) {
@@ -207,22 +277,16 @@ function finishPhase(now, { recovered = false } = {}) {
   commit()
 }
 
-function nextBreakPhaseAfterIncrement() {
-  return state.completedFocus % settings.longBreakEvery === 0 ? 'longBreak' : 'shortBreak'
-}
-
 function tick() {
   const now = Date.now()
-  if (state.status === 'running' && state.mode !== 'stopwatch' && state.endsAt && now >= state.endsAt) {
-    finishPhase(now)
-  }
-  snapshot = buildSnapshot()
-  updateTitle()
-  for (const fn of listeners) fn()
+  if (state.status === 'running' && state.mode !== 'stopwatch' && state.endsAt && now >= state.endsAt) finishPhase(now)
+  emit()
+  ensureTick()
 }
 
 /** The countdown follows you in the tab title, in every section. */
 function updateTitle() {
+  if (typeof document === 'undefined') return
   if (state.status !== 'idle') {
     const sec =
       state.mode === 'stopwatch'
@@ -236,27 +300,49 @@ function updateTitle() {
 }
 
 /* ------------------------------------------------------------------ */
-/* Recovery after refresh/close                                        */
+/* Recovery after refresh/close and cross-tab sync                     */
 /* ------------------------------------------------------------------ */
 
 function recover() {
   state = loadState()
-  const now = Date.now()
-  if (state.status === 'running' && state.mode !== 'stopwatch' && state.endsAt && now >= state.endsAt) {
+  if (state.status === 'running' && state.mode !== 'stopwatch' && state.endsAt && Date.now() >= state.endsAt) {
     finishPhase(state.endsAt, { recovered: true })
   }
-  // Clamp a paused remaining that somehow exceeds the duration.
   if (state.status === 'paused') state.remainingSec = Math.min(state.remainingSec, state.durationSec)
   persist()
   snapshot = buildSnapshot()
   ensureTick()
+  for (const fn of listeners) fn()
 }
 
-recover()
+if (typeof window !== 'undefined' && window.addEventListener) {
+  window.addEventListener('storage', (e) => {
+    if (e.key !== stateKey() || e.newValue === null) return
+    try {
+      const next = JSON.parse(e.newValue)
+      if (next?.v === 2) {
+        state = { ...defaultState(), ...next }
+        snapshot = buildSnapshot()
+        ensureTick()
+        updateTitle()
+        for (const fn of listeners) fn()
+      }
+    } catch {
+      /* ignore malformed state from another tab */
+    }
+  })
+}
 
 /* ------------------------------------------------------------------ */
 /* Public API                                                          */
 /* ------------------------------------------------------------------ */
+
+/** Switches the engine to an account's timer state (called when the workspace opens). */
+export function setFocusScope(nextScope) {
+  scope = nextScope || 'local'
+  recover()
+  flushPendingSessions()
+}
 
 export function subscribeFocus(fn) {
   listeners.add(fn)
@@ -277,28 +363,30 @@ export function onPhaseEnd(cb) {
   return () => phaseEndCallbacks.delete(cb)
 }
 
+export function onFocusError(cb) {
+  errorCallbacks.add(cb)
+  return () => errorCallbacks.delete(cb)
+}
+
 /** Feed current app settings so idle durations stay in sync. */
 export function configureFocus(next) {
   const prev = settings
   settings = { ...DEFAULT_SETTINGS, ...next }
-  const changed =
-    prev.pomodoroMin !== settings.pomodoroMin ||
-    prev.shortBreakMin !== settings.shortBreakMin ||
-    prev.longBreakMin !== settings.longBreakMin ||
-    prev.longBreakEvery !== settings.longBreakEvery
+  const changed = ['pomodoroMin', 'shortBreakMin', 'longBreakMin', 'longBreakEvery'].some((k) => prev[k] !== settings[k])
   if (changed && state.status === 'idle' && state.mode === 'pomodoro') {
-    state.durationSec = settings.pomodoroMin * 60
+    state.durationSec = state.phase === 'focus' ? settings.pomodoroMin * 60 : breakSeconds(state.phase)
     state.remainingSec = state.durationSec
     commit()
   }
 }
 
-export function startFocus({ mode = 'pomodoro', minutes = null, taskId = null, taskTitle = null } = {}) {
+export function startFocus({ mode = state.mode, minutes = null, taskId = state.taskId, taskTitle = state.taskTitle } = {}) {
+  if (state.status !== 'idle') return
   const now = Date.now()
   state.mode = mode
-  state.taskId = taskId
-  state.taskTitle = taskTitle
-  state.completedFocus = mode === 'pomodoro' ? state.completedFocus : 0
+  state.taskId = taskId ?? null
+  state.taskTitle = taskTitle ?? null
+  if (mode !== 'pomodoro') state.completedFocus = 0
   if (mode === 'stopwatch') {
     state.phase = 'focus'
     state.status = 'running'
@@ -307,8 +395,11 @@ export function startFocus({ mode = 'pomodoro', minutes = null, taskId = null, t
     state.phaseStartedAt = now
     state.accumSec = 0
   } else if (mode === 'custom') {
-    const secs = Math.max(1, Math.round((minutes || 25) * 60))
-    startRunningPhase('focus', secs, now)
+    state.customMin = Math.max(1, Math.min(240, Math.round(minutes || state.customMin || 25)))
+    startRunningPhase('focus', state.customMin * 60, now)
+  } else if (state.phase !== 'focus') {
+    // A break is waiting (auto-start breaks disabled): start it.
+    startRunningPhase(state.phase, breakSeconds(state.phase), now)
   } else {
     startRunningPhase('focus', settings.pomodoroMin * 60, now)
   }
@@ -336,9 +427,8 @@ export function pauseFocus() {
 export function resumeFocus() {
   if (state.status !== 'paused') return
   const now = Date.now()
-  if (state.mode === 'stopwatch') {
-    state.swStartedAt = now
-  } else {
+  if (state.mode === 'stopwatch') state.swStartedAt = now
+  else {
     state.endsAt = now + state.remainingSec * 1000
     state.lastResumedAt = now
   }
@@ -349,19 +439,10 @@ export function resumeFocus() {
 
 /** Reset the current phase without recording anything. */
 export function resetFocus() {
-  state.status = 'idle'
-  state.endsAt = null
-  state.lastResumedAt = null
-  state.accumSec = 0
-  state.phaseStartedAt = null
   state.swStartedAt = null
   state.swElapsedSec = 0
-  if (state.mode === 'stopwatch') {
-    state.mode = 'pomodoro'
-    state.phase = 'focus'
-  }
-  state.durationSec = state.mode === 'custom' ? state.durationSec : settings.pomodoroMin * 60
-  state.remainingSec = state.durationSec
+  if (state.mode === 'stopwatch') state.mode = 'pomodoro'
+  goIdle('focus')
   commit()
   ensureTick()
 }
@@ -383,31 +464,18 @@ export function stopFocusEarly() {
       taskId: state.phase === 'focus' ? state.taskId : null,
     })
   }
-  state.status = 'idle'
-  state.endsAt = null
-  state.lastResumedAt = null
-  state.accumSec = 0
-  state.phaseStartedAt = null
-  state.phase = 'focus'
-  state.durationSec = settings.pomodoroMin * 60
-  state.remainingSec = state.durationSec
+  goIdle('focus')
   commit()
   ensureTick()
 }
 
 /** Stop the stopwatch and bank the elapsed time as a focus session. */
 export function stopStopwatch() {
-  if (state.mode !== 'stopwatch') return
+  if (state.mode !== 'stopwatch' || state.status === 'idle') return
   const now = Date.now()
   const elapsed = Math.floor(stopwatchElapsed(now))
   if (elapsed >= 1) {
-    recordSession({
-      kind: 'focus',
-      startedAt: state.phaseStartedAt || now - elapsed * 1000,
-      endedAt: now,
-      seconds: elapsed,
-      taskId: state.taskId,
-    })
+    recordSession({ kind: 'focus', startedAt: state.phaseStartedAt || now - elapsed * 1000, endedAt: now, seconds: elapsed, taskId: state.taskId })
   }
   state.status = 'idle'
   state.swStartedAt = null
@@ -420,27 +488,28 @@ export function stopStopwatch() {
 
 /** Skip the rest of the current phase (partial time is recorded, no cycle credit). */
 export function skipPhase() {
-  if (state.status === 'idle') return
   const now = Date.now()
+  if (state.status === 'idle') {
+    // Skipping a waiting break returns to focus.
+    if (state.phase !== 'focus') {
+      goIdle('focus')
+      commit()
+    }
+    return
+  }
   const focused = Math.floor(focusedSoFar(now))
   recordSession({
     kind: state.phase === 'focus' ? 'focus' : 'break',
-    startedAt: state.phaseStartedAt || now,
+    startedAt: state.phaseStartedAt || now - focused * 1000,
     endedAt: now,
     seconds: focused,
     taskId: state.phase === 'focus' ? state.taskId : null,
   })
   if (state.mode === 'pomodoro' && state.phase === 'focus') {
-    startRunningPhase(nextBreakPhase(), breakSeconds(nextBreakPhase()), now)
+    const next = breakAfter(state.completedFocus + 1)
+    startRunningPhase(next, breakSeconds(next), now)
   } else {
-    state.status = 'idle'
-    state.phase = 'focus'
-    state.endsAt = null
-    state.lastResumedAt = null
-    state.accumSec = 0
-    state.phaseStartedAt = null
-    state.durationSec = settings.pomodoroMin * 60
-    state.remainingSec = state.durationSec
+    goIdle('focus')
   }
   commit()
   ensureTick()
@@ -456,10 +525,19 @@ export function setFocusMode(mode) {
   if (state.status !== 'idle') return
   state.mode = mode
   if (mode === 'stopwatch') {
+    state.phase = 'focus'
     state.durationSec = 0
     state.remainingSec = 0
   } else {
-    state.durationSec = settings.pomodoroMin * 60
+    goIdle('focus')
+  }
+  commit()
+}
+
+export function setCustomMinutes(minutes) {
+  state.customMin = Math.max(1, Math.min(240, Math.round(Number(minutes) || 1)))
+  if (state.status === 'idle' && state.mode === 'custom') {
+    state.durationSec = state.customMin * 60
     state.remainingSec = state.durationSec
   }
   commit()

@@ -2,7 +2,6 @@ import { motion } from 'framer-motion'
 import { Calendar, Check, Clock3, Hash, ListTree, Trash2 } from 'lucide-react'
 import { cn } from '../../lib/utils.js'
 import { dueLabel, isOverdue, todayKey } from '../../lib/date.js'
-import { PRIORITY_META } from '../../lib/tasks.js'
 
 const BAR = {
   urgent: 'bg-danger',
@@ -13,7 +12,6 @@ const BAR = {
 
 export default function TaskRow({ task, subtasks = [], onToggle, onOpen, onDelete, onPostpone, compact = false }) {
   const done = task.status === 'done'
-  const meta = PRIORITY_META[task.priority] || PRIORITY_META.medium
   const overdue = !done && isOverdue(task.due)
   const today = todayKey()
   const subDone = subtasks.filter((s) => s.status === 'done').length
@@ -53,7 +51,7 @@ export default function TaskRow({ task, subtasks = [], onToggle, onOpen, onDelet
         }}
         aria-label={done ? `Mark "${task.title}" as active` : `Mark "${task.title}" as done`}
         className={cn(
-          'mt-[0.1rem] flex h-[1.0625rem] w-[1.0625rem] shrink-0 items-center justify-center rounded-md border transition-all duration-150',
+          'relative mt-[0.1rem] flex h-[1.0625rem] w-[1.0625rem] shrink-0 items-center justify-center rounded-md border transition-all duration-150 before:absolute before:-inset-2.5 before:content-[""]',
           done
             ? 'border-ok bg-ok text-white'
             : 'hairline-strong bg-sunken hover:border-accent hover:bg-accent-soft',
@@ -108,7 +106,7 @@ export default function TaskRow({ task, subtasks = [], onToggle, onOpen, onDelet
         )}
       </div>
 
-      <div className="flex shrink-0 items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100">
+      <div className="flex shrink-0 items-center gap-0.5 transition-opacity duration-150 focus-within:opacity-100 [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100">
         {onPostpone && !done && (
           <IconBtn label="Postpone one day" onClick={() => onPostpone(task)}>
             <Calendar size={13} />
@@ -121,11 +119,6 @@ export default function TaskRow({ task, subtasks = [], onToggle, onOpen, onDelet
         )}
       </div>
 
-      {!done && task.demo && (
-        <span className="absolute right-2 top-1 rounded bg-info/15 px-1 font-mono text-[0.5rem] uppercase tracking-wide text-info">
-          demo
-        </span>
-      )}
     </motion.div>
   )
 }

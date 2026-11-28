@@ -1,16 +1,24 @@
 import React from 'react'
 import ReactDOM from 'react-dom/client'
-import App from './App.jsx'
-import { SettingsProvider } from './store/SettingsContext.jsx'
+import Root from './Root.jsx'
+import { DevicePrefsProvider } from './store/SettingsContext.jsx'
 import { ToastProvider } from './store/ToastContext.jsx'
+import { AuthProvider } from './store/AuthContext.jsx'
+import { removeLegacyDatabase } from './lib/db.js'
+import { registerServiceWorker } from './lib/pwa.js'
 import './index.css'
+
+removeLegacyDatabase()
+registerServiceWorker()
 
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
-    <SettingsProvider>
+    <DevicePrefsProvider>
       <ToastProvider>
-        <App />
+        <AuthProvider>
+          <Root />
+        </AuthProvider>
       </ToastProvider>
-    </SettingsProvider>
+    </DevicePrefsProvider>
   </React.StrictMode>,
 )

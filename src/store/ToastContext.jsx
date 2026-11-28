@@ -58,7 +58,7 @@ export function ToastProvider({ children }) {
     <ToastContext.Provider value={api}>
       {children}
       <div
-        className="pointer-events-none fixed bottom-5 right-5 z-[100] flex w-[min(23rem,calc(100vw-2.5rem))] flex-col gap-2"
+        className="pointer-events-none fixed bottom-4 left-1/2 z-[100] flex w-[min(23rem,calc(100vw-2rem))] -translate-x-1/2 flex-col gap-2"
         role="status"
         aria-live="polite"
       >

@@ -1,5 +1,6 @@
 import { addBlock, db } from './db.js'
-import { addDaysKey, diffDays, minutesFromTimeInput, parseKey, todayKey } from './date.js'
+import { addDaysKey, dateKey, diffDays, minutesFromTimeInput, parseKey, todayKey } from './date.js'
+import { uid } from './utils.js'
 import { PRIORITY_META } from './tasks.js'
 
 /* ------------------------------------------------------------------ */
@@ -76,7 +77,7 @@ export function blockOccursOn(block, key) {
 export function taskOccursOn(task, key) {
   const rec = task.recurrence
   if (!rec || !rec.freq) return false
-  const anchor = task.due || new Date(task.createdAt || Date.now()).toISOString().slice(0, 10)
+  const anchor = task.due || dateKey(new Date(task.createdAt || Date.now()))
   if (anchor > key) return false
   const interval = Math.max(1, Number(rec.interval) || 1)
   const gap = diffDays(key, anchor)
@@ -456,42 +457,48 @@ export function daySummary(blocks, tasks, key, bounds) {
 
 /** Completing a block: recurring blocks/tasks log the date, single ones flip done. */
 export async function completeBlock(block, task, key = block.date) {
-  return db.transaction('rw', db.timeBlocks, db.tasks, async () => {
-    if (block.repeat) {
-      await db.timeBlocks.update(block.id, {
-        doneDates: [...new Set([...(block.doneDates || []), key])],
-        updatedAt: Date.now(),
-      })
+  return db.transaction('rw', db.timeBlocks, db.tasks, db.goalLogs, async () => {
+    const base = await db.timeBlocks.get(block.id)
+    if (!base) return
+    if (base.repeat) {
+      await db.timeBlocks.update(base.id, { doneDates: [...new Set([...(base.doneDates || []), key])] })
     } else {
-      await db.timeBlocks.update(block.id, { done: true, updatedAt: Date.now() })
+      await db.timeBlocks.update(base.id, { done: true })
     }
     if (block.kind === 'task' && task) {
-      if (task.recurrence?.freq) {
-        const doneDates = [...new Set([...(task.doneDates || []), key])]
-        await db.tasks.update(task.id, { doneDates, updatedAt: Date.now() })
-      } else {
-        await db.tasks.update(task.id, { status: 'done', completedAt: Date.now(), updatedAt: Date.now() })
+      const current = await db.tasks.get(task.id)
+      if (!current) return
+      if (current.recurrence?.freq) {
+        await db.tasks.update(current.id, { doneDates: [...new Set([...(current.doneDates || []), key])] })
+      } else if (current.status !== 'done') {
+        await db.tasks.update(current.id, { status: 'done', completedAt: Date.now() })
+        if (current.goalId) {
+          await db.goalLogs.add({ id: uid(), goalId: current.goalId, at: Date.now(), kind: 'task-completed', refId: current.id, label: current.title })
+        }
       }
     }
   })
 }
 
 export async function uncompleteBlock(block, task, key = block.date) {
-  return db.transaction('rw', db.timeBlocks, db.tasks, async () => {
-    if (block.repeat) {
-      await db.timeBlocks.update(block.id, {
-        doneDates: (block.doneDates || []).filter((d) => d !== key),
-        updatedAt: Date.now(),
-      })
+  return db.transaction('rw', db.timeBlocks, db.tasks, db.goalLogs, async () => {
+    const base = await db.timeBlocks.get(block.id)
+    if (!base) return
+    if (base.repeat) {
+      await db.timeBlocks.update(base.id, { doneDates: (base.doneDates || []).filter((d) => d !== key) })
     } else {
-      await db.timeBlocks.update(block.id, { done: false, updatedAt: Date.now() })
+      await db.timeBlocks.update(base.id, { done: false })
     }
     if (block.kind === 'task' && task) {
-      if (task.recurrence?.freq) {
-        const doneDates = (task.doneDates || []).filter((d) => d !== key)
-        await db.tasks.update(task.id, { doneDates, updatedAt: Date.now() })
-      } else if (task.status === 'done') {
-        await db.tasks.update(task.id, { status: 'active', completedAt: null, updatedAt: Date.now() })
+      const current = await db.tasks.get(task.id)
+      if (!current) return
+      if (current.recurrence?.freq) {
+        await db.tasks.update(current.id, { doneDates: (current.doneDates || []).filter((d) => d !== key) })
+      } else if (current.status === 'done') {
+        await db.tasks.update(current.id, { status: 'active', completedAt: null })
+        if (current.goalId) {
+          await db.goalLogs.add({ id: uid(), goalId: current.goalId, at: Date.now(), kind: 'task-reopened', refId: current.id, label: current.title })
+        }
       }
     }
   })

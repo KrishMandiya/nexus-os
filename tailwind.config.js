@@ -39,6 +39,9 @@ export default {
         ],
         mono: ['JetBrains Mono', 'SFMono-Regular', 'Consolas', 'Menlo', 'monospace'],
       },
+      spacing: {
+        9.5: '2.375rem',
+      },
       fontSize: {
         '2xs': ['0.6875rem', { lineHeight: '0.9375rem' }],
       },

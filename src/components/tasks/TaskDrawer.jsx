@@ -1,11 +1,11 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import {
-  CalendarClock, CalendarPlus, Check, Copy, MoreHorizontal, Pencil, Trash2, Undo2, X,
+  CalendarClock, CalendarPlus, Check, Copy, MoreHorizontal, Pencil, Target, Trash2, Undo2, X,
 } from 'lucide-react'
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { addTask, db, deleteTask, setTaskDone, updateTask } from '../../lib/db.js'
-import { addDaysKey, dueLabel, formatLongDate, parseKey, todayKey } from '../../lib/date.js'
+import { addDaysKey, dueLabel, formatLongDate, todayKey } from '../../lib/date.js'
 import { formatMin } from '../../lib/planner.js'
 import { PRIORITY_META } from '../../lib/tasks.js'
 import { cn, formatMinutes } from '../../lib/utils.js'
@@ -36,10 +36,9 @@ export function TaskDrawerProvider({ children, navigate }) {
   const menuRef = useRef(null)
 
   const task = useLiveQuery(() => (taskId ? db.tasks.get(taskId) : Promise.resolve(null)), [taskId])
-  const blocks = useLiveQuery(
-    () => (taskId ? db.timeBlocks.filter((b) => b.taskId === taskId).toArray() : Promise.resolve([])),
-    [taskId],
-  )
+  const blocks = useLiveQuery(() => (taskId ? db.timeBlocks.where('taskId').equals(taskId).toArray() : []), [taskId])
+  const subtasks = useLiveQuery(() => (taskId ? db.tasks.where('parentId').equals(taskId).toArray() : []), [taskId])
+  const goal = useLiveQuery(() => (task?.goalId ? db.goals.get(task.goalId) : null), [task?.goalId])
   const categories = useLiveQuery(() => db.tasks.toArray().then((all) => [...new Set(all.map((t) => t.category).filter(Boolean))].sort()), [])
 
   const close = useCallback(() => {
@@ -75,8 +74,13 @@ export function TaskDrawerProvider({ children, navigate }) {
   const done = task?.status === 'done'
   const meta = PRIORITY_META[task?.priority] || PRIORITY_META.medium
   const today = todayKey()
+  const orderedSubtasks = useMemo(() => {
+    const list = (subtasks || []).filter((s) => s.status !== 'archived')
+    const order = task?.subtaskIds || []
+    return list.sort((a, b) => (order.indexOf(a.id) + 1 || 999) - (order.indexOf(b.id) + 1 || 999))
+  }, [subtasks, task?.subtaskIds])
   const scheduled = useMemo(
-    () => (blocks || []).sort((a, b) => (a.date || '').localeCompare(b.date || '') || a.startMin - b.startMin),
+    () => [...(blocks || [])].sort((a, b) => (a.date || '').localeCompare(b.date || '') || a.startMin - b.startMin),
     [blocks],
   )
 
@@ -96,9 +100,11 @@ export function TaskDrawerProvider({ children, navigate }) {
 
   const duplicate = async () => {
     if (!task) return
-    const id = await addTask({ ...task, title: `${task.title} (copy)`, status: 'active', completedAt: null, subtaskIds: [], parentId: null, createdAt: Date.now(), updatedAt: Date.now() })
-    toast.success('Task duplicated', { description: `Copy created with id ${id}` })
+    const { id: _id, createdAt: _c, updatedAt: _u, ...rest } = task
+    const id = await addTask({ ...rest, title: `${task.title} (copy)`, status: 'active', completedAt: null, doneDates: [], subtaskIds: [], postponeCount: 0, postponedFrom: null })
+    toast.success('Task duplicated', { description: `"${task.title} (copy)" was created.` })
     setMenuOpen(false)
+    open(id)
   }
 
   const schedule = () => {
@@ -139,7 +145,7 @@ export function TaskDrawerProvider({ children, navigate }) {
               role="dialog"
               aria-modal="false"
               aria-label={`Task details: ${task.title}`}
-              className="fixed inset-y-0 right-0 z-[85] flex w-[min(25rem,100vw)] flex-col border-l hairline bg-surface shadow-pop"
+              className="fixed inset-y-0 right-0 z-[85] flex w-full flex-col border-l hairline bg-surface shadow-pop sm:w-[25rem]"
               initial={{ x: '100%' }}
               animate={{ x: 0 }}
               exit={{ x: '100%' }}
@@ -184,8 +190,48 @@ export function TaskDrawerProvider({ children, navigate }) {
                   <Meta label="Deadline" value={task.due ? `${dueLabel(task.due, today)}${task.dueTime ? ` · ${task.dueTime}` : ''}` : 'No deadline'} tone={task.due && task.due < today && !done ? 'danger' : undefined} />
                   <Meta label="Estimate" value={task.estimateMinutes ? formatMinutes(task.estimateMinutes) : 'Not set'} />
                   <Meta label="Status" value={done ? 'Completed' : task.status === 'archived' ? 'Archived' : 'Active'} />
-                  <Meta label="Created" value={formatLongDate(parseKey(new Date(task.createdAt || Date.now()).toISOString().slice(0, 10)))} />
+                  <Meta label="Created" value={formatLongDate(new Date(task.createdAt || Date.now()))} />
                 </section>
+
+                {goal && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      close()
+                      navigate?.('goals', goal.id)
+                    }}
+                    className="flex w-full items-center gap-2 rounded-xl border hairline bg-sunken/50 px-3 py-2 text-left transition-colors hover:border-accent/35"
+                  >
+                    <Target size={13} className="shrink-0 text-accent" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[0.5625rem] font-semibold uppercase tracking-[0.1em] text-faint">Goal</span>
+                      <span className="block truncate text-2xs font-medium text-ink">{goal.title}</span>
+                    </span>
+                  </button>
+                )}
+
+                {orderedSubtasks.length > 0 && (
+                  <section>
+                    <p className="text-2xs font-semibold uppercase tracking-[0.07em] text-muted">
+                      Subtasks · {orderedSubtasks.filter((s) => s.status === 'done').length}/{orderedSubtasks.length}
+                    </p>
+                    <ul className="mt-1.5 space-y-1">
+                      {orderedSubtasks.map((s) => (
+                        <li key={s.id}>
+                          <label className="flex cursor-pointer items-center gap-2 rounded-lg border hairline bg-sunken/50 px-2.5 py-1.5 text-2xs text-ink">
+                            <input
+                              type="checkbox"
+                              checked={s.status === 'done'}
+                              onChange={(e) => setTaskDone(s.id, e.target.checked)}
+                              className="h-3.5 w-3.5 accent-[rgb(var(--c-accent))]"
+                            />
+                            <span className={cn('min-w-0 flex-1 truncate', s.status === 'done' && 'text-muted line-through')}>{s.title}</span>
+                          </label>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                )}
 
                 <section>
                   <p className="text-2xs font-semibold uppercase tracking-[0.07em] text-muted">Scheduled time</p>
@@ -266,7 +312,7 @@ export function TaskDrawerProvider({ children, navigate }) {
       <TaskForm
         open={editOpen && Boolean(task)}
         onClose={() => setEditOpen(false)}
-        task={task ? { ...task, subtaskRows: [] } : null}
+        task={task || null}
         categories={categories || []}
         onSave={() => toast.success('Task updated', { description: task?.title })}
       />
@@ -278,8 +324,8 @@ export function TaskDrawerProvider({ children, navigate }) {
         title="Delete this task?"
         message={
           task?.subtaskIds?.length
-            ? `"${task.title}" and its ${task.subtaskIds.length} subtask(s) will be permanently removed from your local database. This cannot be undone.`
-            : `"${task?.title}" will be permanently removed from your local database. This cannot be undone.`
+            ? `"${task.title}" and its ${task.subtaskIds.length} subtask(s) will be permanently deleted, along with any planner blocks for them. This cannot be undone.`
+            : `"${task?.title}" will be permanently deleted, along with any planner blocks for it. This cannot be undone.`
         }
         confirmLabel="Delete"
       />
