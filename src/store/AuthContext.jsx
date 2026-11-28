@@ -37,6 +37,8 @@ export function authErrorMessage(err) {
     'auth/popup-blocked': 'The browser blocked the Google sign-in window. Allow pop-ups for this site.',
     'auth/requires-recent-login': 'For security, sign in again before doing this.',
     'auth/operation-not-allowed': 'This sign-in method is not enabled for this Firebase project.',
+    // Sign-up turned off in the Firebase console (User actions → Enable create).
+    'auth/admin-restricted-operation': 'New accounts cannot be created here. Sign in with an existing account.',
     'auth/unauthorized-domain': 'This domain is not authorised for sign-in in the Firebase console.',
   }
   return map[code] || 'Something went wrong. Please try again.'
