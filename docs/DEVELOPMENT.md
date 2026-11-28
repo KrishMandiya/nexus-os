@@ -39,7 +39,7 @@ Status meanings: **Done + tested** (verified by automated tests and/or real brow
 | --- | --- | --- |
 | 1 | Inspect, report, plan | Done |
 | 2 | Stabilise Phase 1–2 | Done + tested (table above) |
-| 3 | Data layer, Auth, Firestore schema, rules, sync | Done + tested against emulators — **Blocked** for a real project (see §5) |
+| 3 | Data layer, Auth, Firestore schema, rules, sync | Done + tested against emulators; live project configured and rules verified (see §5) |
 | 4 | Habits | Done + tested |
 | 5 | Goals & Missions | Done + tested |
 | 6 | Life Analytics | Done + tested |
@@ -66,7 +66,7 @@ Cross-module links verified: tasks ↔ planner blocks, tasks ↔ goals (completi
 - Every module exercised by mouse/keyboard: quick add, task create/edit/subtasks/duplicate, habits (weekday schedule, backfill, streaks, pause/resume, counters), goals (milestones, linked task, 67% progress, history), analytics, vault (Markdown, unsafe link dropped, autosave), journal (mood, autosave, calendar dot), focus stopwatch (pause excluded, survives reload, session synced), PWA update prompt.
 - Responsive: all ten sections checked at 375 px for horizontal overflow (one fixed); navigation drawer and back navigation verified.
 
-**Not verified:** a live Firebase project (none configured yet), Google sign-in, real phone hardware, Safari.
+**Not verified:** sign-up/sync on the live project by a real user, Google sign-in, real phone hardware, Safari.
 
 ## 4. Known limitations
 
@@ -77,6 +77,8 @@ Cross-module links verified: tasks ↔ planner blocks, tasks ↔ goals (completi
 - Focus-by-hour attribution assumes paused time occurred after the focused time within a session.
 - Initial bundle includes the Firebase SDK (~167 KB gzipped) because sign-in state is needed before anything renders.
 
-## 5. Blocked by external configuration
+## 5. Live Firebase project
 
-- **Real Firebase project:** requires the owner to sign in to the Firebase CLI/MCP. Then: create/select a project, register a web app, enable Email/Password, create Firestore, deploy `firestore.rules`, write `.env.local`. Steps are in [FIREBASE_SETUP.md](FIREBASE_SETUP.md).
+Configured on 2026-11-28 through the Firebase MCP: a dedicated project, a registered web app, Cloud Firestore (Standard edition, free tier, `asia-south1`, delete protection on), `firestore.rules` deployed (verified identical to the tested file), and Email/Password sign-in enabled via `firebase deploy --only auth`. The local `.env.local` and `.firebaserc` are git-ignored.
+
+Verified live: unauthenticated reads, lists and writes are refused (HTTP 403); the app boots in cloud mode against the project with a clean console. Not yet verified live: the owner's first sign-up and a real second device (deliberately left to the owner rather than creating accounts in their production project). Forks configure their own project with [FIREBASE_SETUP.md](FIREBASE_SETUP.md).

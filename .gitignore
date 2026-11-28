@@ -15,7 +15,7 @@ coverage/
 
 # Firebase local state, emulator data, debug logs, service accounts
 .firebase/
-.firebaserc.local
+.firebaserc
 firebase-debug.log*
 firestore-debug.log*
 ui-debug.log*
