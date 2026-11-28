@@ -32,6 +32,16 @@
 
   --grad-hero: radial-gradient(120% 140% at 0% 0%, rgb(var(--c-accent) / 0.09) 0%, transparent 55%),
     radial-gradient(90% 120% at 100% 0%, rgb(56 189 248 / 0.08) 0%, transparent 50%);
+
+  /* Categorical chart series (validated for colour-vision deficiency), fixed order. */
+  --series-1: #2a78d6;
+  --series-2: #eb6834;
+  --series-3: #1baf7a;
+  --series-4: #eda100;
+  --series-5: #e87ba4;
+  --series-6: #008300;
+  --series-7: #6250d6;
+  --series-8: #e34948;
 }
 
 .dark {
@@ -60,6 +70,15 @@
 
   --grad-hero: radial-gradient(120% 140% at 0% 0%, rgb(var(--c-accent) / 0.16) 0%, transparent 55%),
     radial-gradient(90% 120% at 100% 0%, rgb(56 189 248 / 0.09) 0%, transparent 50%);
+
+  --series-1: #3987e5;
+  --series-2: #d95926;
+  --series-3: #199e70;
+  --series-4: #c98500;
+  --series-5: #d55181;
+  --series-6: #0ca30c;
+  --series-7: #9085e9;
+  --series-8: #e66767;
 }
 
 @layer base {
