@@ -1,4 +1,4 @@
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence } from 'framer-motion'
 import { Suspense, lazy, useCallback, useEffect, useState } from 'react'
 import Sidebar from './components/layout/Sidebar.jsx'
 import TopBar from './components/layout/TopBar.jsx'
@@ -152,22 +152,14 @@ export default function App() {
           <TopBar sectionId={section} onQuickAdd={openQuickAdd} onOpenNav={() => setMobileNavOpen(true)} onNavigate={navigateTo} />
 
           <main id="main" tabIndex={-1} className="relative flex-1 overflow-y-auto focus:outline-none">
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={section}
-                initial={{ opacity: 0, y: 6 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -4 }}
-                transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-                className="h-full"
-              >
-                <ErrorBoundary resetKey={`${section}/${param}`}>
-                  <Suspense fallback={<SectionSkeleton />}>
-                    <Active param={param} onNavigate={navigateTo} onQuickAdd={openQuickAdd} />
-                  </Suspense>
-                </ErrorBoundary>
-              </motion.div>
-            </AnimatePresence>
+            {/* CSS enter animation: never blocks navigation (JS exit animations stall in throttled tabs). */}
+            <div key={section} className="h-full animate-fade-up">
+              <ErrorBoundary resetKey={`${section}/${param}`}>
+                <Suspense fallback={<SectionSkeleton />}>
+                  <Active param={param} onNavigate={navigateTo} onQuickAdd={openQuickAdd} />
+                </Suspense>
+              </ErrorBoundary>
+            </div>
           </main>
         </div>
 
