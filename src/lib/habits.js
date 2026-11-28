@@ -366,6 +366,26 @@ export async function setHabitCount(habit, date, count, today = todayKey()) {
   await db.habitLogs.put({ id, habitId: habit.id, date, count: value, note: existing?.note || '' })
 }
 
+/**
+ * Adds `delta` check-ins atomically (reads the stored count inside the
+ * transaction), so rapid taps never lose increments to stale UI state.
+ */
+export async function incrementHabitCount(habit, date, delta, today = todayKey()) {
+  if (date > today) throw new Error('You cannot check in a future day.')
+  if (date < habit.startDate) throw new Error('That day is before this habit started.')
+  if (isPausedOn(habit, date)) throw new Error('The habit was paused on that day.')
+  const id = logId(habit.id, date)
+  await db.transaction('rw', db.habitLogs, async () => {
+    const existing = await db.habitLogs.get(id)
+    const value = Math.max(0, Math.min(targetFor(habit) * 4, (existing?.count || 0) + delta))
+    if (value === 0) {
+      if (existing) await db.habitLogs.delete(id)
+      return
+    }
+    await db.habitLogs.put({ id, habitId: habit.id, date, count: value, note: existing?.note || '' })
+  })
+}
+
 /** One-tap toggle: complete the day (full target) or undo it. */
 export async function toggleHabitDay(habit, date, today = todayKey()) {
   const existing = await db.habitLogs.get(logId(habit.id, date))

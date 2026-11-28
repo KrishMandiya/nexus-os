@@ -95,7 +95,7 @@ export default function App() {
     return () => window.removeEventListener('nexus:sync-conflict', onConflict)
   }, [toast])
 
-  useHabitReminders(settings.habitRemindersEnabled)
+  useHabitReminders(settings.habitRemindersEnabled, settings.weekStartsMonday !== false)
 
   useEffect(() => {
     const onKeyDown = (e) => {
