@@ -1,0 +1,5 @@
+{
+  "_comment": "Throwaway accounts for the local Firebase Auth emulator only (demo-nexus-os). They do not exist in any real project.",
+  "primary": { "email": "laptop.tester@example.test", "password": "Nexus-e2e-4821" },
+  "secondary": { "email": "other.user@example.test", "password": "Nexus-e2e-9035" }
+}

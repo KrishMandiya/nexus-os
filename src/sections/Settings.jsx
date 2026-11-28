@@ -483,7 +483,16 @@ function AccountPanel({ auth, status, accountId, busy, onBusy }) {
     playAmbient(null)
     const name = databaseNameFor(accountId)
     await auth.signOut()
-    if (removeLocal) await deleteDatabase(name)
+    if (removeLocal) {
+      await deleteDatabase(name)
+      for (const key of [`nexus.focus.state.${accountId}`, `nexus.focus.pending.${accountId}`]) {
+        try {
+          window.localStorage.removeItem(key)
+        } catch {
+          /* storage unavailable */
+        }
+      }
+    }
   }
 
   const changePassword = async () => {

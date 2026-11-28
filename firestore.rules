@@ -1,0 +1,265 @@
+rules_version = '2';
+
+// NEXUS OS — Firestore Security Rules
+//
+// Layout:
+//   users/{uid}                       profile { schemaVersion, createdAt }
+//   users/{uid}/{collection}/{id}     one document per record
+//
+// Guarantees:
+//   * Only the signed-in owner can read or write anything under users/{uid}.
+//     There are no public or shared documents and no collection-group access.
+//   * Every record must carry its own id, a client `updatedAt` (ms) and a
+//     server-set `serverUpdatedAt` (used as the sync cursor).
+//   * Stale writes are refused: an update must not have an older `updatedAt`
+//     than the stored document (last-writer-wins is enforced server-side).
+//   * Deletes from the app are tombstones ({ id, deleted: true, updatedAt }).
+//     Hard deletes are only allowed for the owner (account deletion).
+//   * Each collection only accepts its known fields, with type and size limits.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function knownCollection(c) {
+      return c in ['settings', 'tasks', 'timeBlocks', 'focusSessions', 'habits', 'habitLogs',
+                   'goals', 'milestones', 'goalLogs', 'notes', 'journal'];
+    }
+
+    // ---- field helpers -------------------------------------------------
+
+    function str(v, max) { return v is string && v.size() <= max; }
+    function optStr(d, k, max) { return !(k in d) || d[k] == null || str(d[k], max); }
+    function optInt(d, k, lo, hi) { return !(k in d) || d[k] == null || (d[k] is int && d[k] >= lo && d[k] <= hi); }
+    function optNum(d, k) { return !(k in d) || d[k] == null || d[k] is number; }
+    function optBool(d, k) { return !(k in d) || d[k] is bool; }
+    function optList(d, k, max) { return !(k in d) || (d[k] is list && d[k].size() <= max); }
+    function optMap(d, k) { return !(k in d) || d[k] == null || d[k] is map; }
+    function isDateKey(v) { return v is string && v.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'); }
+    function optDate(d, k) { return !(k in d) || d[k] == null || isDateKey(d[k]); }
+    function optTime(d, k) { return !(k in d) || d[k] == null || (d[k] is string && d[k].matches('^[0-9]{2}:[0-9]{2}$')); }
+    function optIn(d, k, values) { return !(k in d) || d[k] in values; }
+    function nonEmpty(v, max) { return v is string && v.size() > 0 && v.size() <= max; }
+
+    // Fields every record may carry.
+    function meta() { return ['id', 'createdAt', 'updatedAt', 'serverUpdatedAt', 'deleted']; }
+
+    // ---- envelope ------------------------------------------------------
+
+    function envelopeValid(id) {
+      let d = request.resource.data;
+      return d.id == id
+        && id.size() > 0 && id.size() <= 200
+        && d.updatedAt is int
+        && d.updatedAt > 0
+        && d.updatedAt < request.time.toMillis() + 86400000
+        && d.serverUpdatedAt == request.time
+        && d.deleted is bool;
+    }
+
+    function isTombstone() {
+      let d = request.resource.data;
+      return d.deleted == true && d.keys().hasOnly(['id', 'deleted', 'updatedAt', 'serverUpdatedAt']);
+    }
+
+    // ---- per-collection schemas -----------------------------------------
+
+    function validSettings(d) {
+      return d.keys().hasOnly(meta().concat(['value'])) && d.id.size() <= 64;
+    }
+
+    function validTask(d) {
+      return d.keys().hasOnly(meta().concat(['title', 'notes', 'status', 'priority', 'category', 'tags', 'due', 'dueTime',
+          'estimateMinutes', 'recurrence', 'doneDates', 'parentId', 'subtaskIds', 'goalId', 'postponeCount',
+          'postponedFrom', 'completedAt']))
+        && nonEmpty(d.title, 300)
+        && optStr(d, 'notes', 20000)
+        && d.status in ['active', 'done', 'archived']
+        && optIn(d, 'priority', ['urgent', 'high', 'medium', 'low'])
+        && optStr(d, 'category', 64)
+        && optList(d, 'tags', 8)
+        && optDate(d, 'due')
+        && optTime(d, 'dueTime')
+        && optInt(d, 'estimateMinutes', 1, 1440)
+        && optMap(d, 'recurrence')
+        && optList(d, 'doneDates', 5000)
+        && optStr(d, 'parentId', 200)
+        && optList(d, 'subtaskIds', 500)
+        && optStr(d, 'goalId', 200)
+        && optInt(d, 'postponeCount', 0, 100000)
+        && optDate(d, 'postponedFrom')
+        && optNum(d, 'completedAt');
+    }
+
+    function validTimeBlock(d) {
+      return d.keys().hasOnly(meta().concat(['date', 'startMin', 'endMin', 'kind', 'taskId', 'title', 'notes', 'repeat',
+          'exceptDates', 'doneDates', 'done']))
+        && isDateKey(d.date)
+        && d.startMin is int && d.endMin is int
+        && d.startMin >= 0 && d.endMin <= 1440 && d.endMin > d.startMin
+        && d.kind in ['task', 'commitment', 'break']
+        && optStr(d, 'taskId', 200)
+        && optStr(d, 'title', 300)
+        && optStr(d, 'notes', 5000)
+        && optIn(d, 'repeat', [null, 'daily', 'weekdays', 'weekly'])
+        && optList(d, 'exceptDates', 5000)
+        && optList(d, 'doneDates', 5000)
+        && optBool(d, 'done');
+    }
+
+    function validFocusSession(d) {
+      return d.keys().hasOnly(meta().concat(['taskId', 'kind', 'startedAt', 'endedAt', 'seconds']))
+        && d.kind in ['focus', 'break']
+        && d.startedAt is int && d.endedAt is int
+        && d.seconds is int && d.seconds >= 0 && d.seconds <= 172800
+        && optStr(d, 'taskId', 200);
+    }
+
+    function validHabit(d) {
+      return d.keys().hasOnly(meta().concat(['name', 'description', 'category', 'icon', 'color', 'kind', 'schedule',
+          'dailyTarget', 'unit', 'startDate', 'status', 'pausedRanges', 'archivedAt', 'reminder', 'order']))
+        && nonEmpty(d.name, 120)
+        && optStr(d, 'description', 2000)
+        && optStr(d, 'category', 64)
+        && optStr(d, 'icon', 32)
+        && optStr(d, 'color', 32)
+        && optIn(d, 'kind', ['build', 'quit'])
+        && d.schedule is map && d.schedule.type in ['daily', 'days', 'weekly']
+        && d.dailyTarget is int && d.dailyTarget >= 1 && d.dailyTarget <= 50
+        && optStr(d, 'unit', 32)
+        && isDateKey(d.startDate)
+        && d.status in ['active', 'paused', 'archived']
+        && optList(d, 'pausedRanges', 1000)
+        && optDate(d, 'archivedAt')
+        && optMap(d, 'reminder')
+        && optNum(d, 'order');
+    }
+
+    function validHabitLog(d) {
+      return d.keys().hasOnly(meta().concat(['habitId', 'date', 'count', 'note']))
+        && nonEmpty(d.habitId, 200)
+        && isDateKey(d.date)
+        && d.id == d.habitId + '_' + d.date
+        && d.count is int && d.count >= 1 && d.count <= 200
+        && optStr(d, 'note', 2000);
+    }
+
+    function validGoal(d) {
+      return d.keys().hasOnly(meta().concat(['title', 'description', 'category', 'priority', 'horizon', 'startDate',
+          'deadline', 'status', 'completedAt', 'progressMode', 'manualProgress', 'metric', 'color']))
+        && nonEmpty(d.title, 200)
+        && optStr(d, 'description', 5000)
+        && optStr(d, 'category', 64)
+        && optIn(d, 'priority', ['urgent', 'high', 'medium', 'low'])
+        && optIn(d, 'horizon', ['short', 'long'])
+        && optDate(d, 'startDate')
+        && optDate(d, 'deadline')
+        && d.status in ['active', 'paused', 'completed', 'archived']
+        && optNum(d, 'completedAt')
+        && d.progressMode in ['auto', 'measurable', 'manual']
+        && optNum(d, 'manualProgress')
+        && optMap(d, 'metric')
+        && optStr(d, 'color', 32);
+    }
+
+    function validMilestone(d) {
+      return d.keys().hasOnly(meta().concat(['goalId', 'title', 'description', 'deadline', 'done', 'doneAt', 'order']))
+        && nonEmpty(d.goalId, 200)
+        && nonEmpty(d.title, 300)
+        && optStr(d, 'description', 5000)
+        && optDate(d, 'deadline')
+        && d.done is bool
+        && optNum(d, 'doneAt')
+        && optNum(d, 'order');
+    }
+
+    function validGoalLog(d) {
+      return d.keys().hasOnly(meta().concat(['goalId', 'at', 'kind', 'label', 'from', 'to', 'refId']))
+        && nonEmpty(d.goalId, 200)
+        && d.at is int
+        && str(d.kind, 40)
+        && optStr(d, 'label', 300)
+        && optStr(d, 'refId', 200);
+    }
+
+    function validNote(d) {
+      return d.keys().hasOnly(meta().concat(['title', 'body', 'summary', 'category', 'tags', 'source', 'pinned', 'archived']))
+        && str(d.title, 300)
+        && optStr(d, 'body', 200000)
+        && optStr(d, 'summary', 1000)
+        && optStr(d, 'category', 64)
+        && optList(d, 'tags', 20)
+        && optStr(d, 'source', 2000)
+        && optBool(d, 'pinned')
+        && optBool(d, 'archived');
+    }
+
+    function validJournal(d) {
+      return d.keys().hasOnly(meta().concat(['date', 'title', 'content', 'mood', 'tags', 'category', 'prompts']))
+        && isDateKey(d.id)
+        && d.date == d.id
+        && optStr(d, 'title', 300)
+        && optStr(d, 'content', 100000)
+        && optIn(d, 'mood', [null, 'great', 'good', 'okay', 'low', 'bad'])
+        && optList(d, 'tags', 20)
+        && optStr(d, 'category', 64)
+        && optMap(d, 'prompts');
+    }
+
+    function validRecord(c, d) {
+      return (c == 'settings' && validSettings(d))
+        || (c == 'tasks' && validTask(d))
+        || (c == 'timeBlocks' && validTimeBlock(d))
+        || (c == 'focusSessions' && validFocusSession(d))
+        || (c == 'habits' && validHabit(d))
+        || (c == 'habitLogs' && validHabitLog(d))
+        || (c == 'goals' && validGoal(d))
+        || (c == 'milestones' && validMilestone(d))
+        || (c == 'goalLogs' && validGoalLog(d))
+        || (c == 'notes' && validNote(d))
+        || (c == 'journal' && validJournal(d));
+    }
+
+    function validWrite(c, id) {
+      return knownCollection(c)
+        && envelopeValid(id)
+        && (isTombstone() || (request.resource.data.deleted == false && validRecord(c, request.resource.data)));
+    }
+
+    // ---- rules ---------------------------------------------------------
+
+    match /users/{uid} {
+      allow get: if isOwner(uid);
+      allow list: if false;
+      allow create: if isOwner(uid)
+        && request.resource.data.keys().hasOnly(['schemaVersion', 'createdAt'])
+        && request.resource.data.schemaVersion is int
+        && request.resource.data.createdAt == request.time;
+      allow update: if isOwner(uid)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['schemaVersion'])
+        && request.resource.data.schemaVersion is int;
+      allow delete: if isOwner(uid);
+
+      match /{collection}/{recordId} {
+        allow read: if isOwner(uid) && knownCollection(collection);
+        allow create: if isOwner(uid) && validWrite(collection, recordId);
+        allow update: if isOwner(uid)
+          && validWrite(collection, recordId)
+          && request.resource.data.updatedAt >= resource.data.updatedAt;
+        allow delete: if isOwner(uid) && knownCollection(collection);
+      }
+    }
+
+    // Everything else is closed.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -10,7 +10,10 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "test:rules": "firebase emulators:exec --only firestore --project demo-nexus-os \"vitest run --config vitest.rules.config.js\"",
+    "emulators": "firebase emulators:start --only auth,firestore --project demo-nexus-os",
+    "dev:emulator": "vite --mode emulator"
   },
   "dependencies": {
     "clsx": "^2.1.1",

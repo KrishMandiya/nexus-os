@@ -12,13 +12,13 @@ const base =
 
 export const Input = forwardRef(function Input({ className, invalid, ...props }, ref) {
   return (
-    <label className={cn('relative', /(^|\s)w-auto/.test(className || '') ? 'inline-block' : 'block')}>
+    <span className={cn('relative', /(^|\s)w-auto/.test(className || '') ? 'inline-block' : 'block')}>
       <input
         ref={ref}
         className={cn(base, width(className), 'h-9.5', invalid ? 'border-danger/60' : 'hairline', className)}
         {...props}
       />
-    </label>
+    </span>
   )
 })
 

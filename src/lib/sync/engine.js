@@ -244,6 +244,7 @@ export function createSyncEngine({ db, remote, tables, onConflict = () => {}, lo
     }
     if (!online()) {
       setStatus({ state: 'offline' })
+      await refreshCounts()
       return
     }
     pushing = true
