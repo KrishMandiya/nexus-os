@@ -1,0 +1,37 @@
+# Changelog
+
+All notable changes to NEXUS OS.
+
+## [0.2.0] — 2026-11-28
+
+First open-source release. Phases 3–6 completed on top of the Phase 1–2 foundation.
+
+### Added
+- Firebase Authentication (email/password, optional Google): sign up, sign in, password reset, change password, sign out (optionally removing the offline copy), account deletion.
+- Cloud sync: local-first IndexedDB per account, transactional outbox, Firestore listeners with server-time cursors, last-writer-wins enforced by the server with recoverable conflict copies, tombstone deletes, offline queueing, one sync leader per account.
+- Firestore Security Rules with per-collection validation, plus an emulator test suite.
+- **Habits** — daily, specific-weekday and weekly-target habits, daily targets, schedule-aware streaks, consistency stats, calendar, pause/archive, in-app reminders.
+- **Goals & Missions** — reorderable milestones, linked tasks, measurable/manual/automatic progress, history.
+- **Life Analytics** — productivity, focus, habit, goal and time-distribution analytics with date filters, table views and evidence-based insights.
+- **Knowledge Vault** — Markdown notes, categories, tags, sources, pinning, archive, search (including journal entries).
+- **Journal** — one entry per day with mood and reflection prompts, calendar and timeline, filters.
+- Installable PWA with an offline app shell and an update prompt; mobile navigation drawer; hash routing with deep links.
+- JSON backup with validation and merge/replace restore.
+- Unit tests (Vitest) for the sync engine, planner, habits, goals, analytics and Markdown safety; ESLint.
+
+### Fixed (Phase 1–2 code)
+- Quick Add crashed on weekday names and ignored Escape.
+- Editing a task from the drawer wiped its subtask links; adding subtasks during an edit and duplicating tasks failed.
+- Moving/resizing one occurrence of a repeating block failed; deleting a task left orphaned blocks.
+- Local dates computed in UTC; the planner's Tomorrow button used the selected date.
+- Focus sessions could be recorded twice by two tabs; save errors were swallowed; custom timers reset to the Pomodoro length; history labels were wrong.
+- The dashboard habit streak was not a real streak.
+- Settings number inputs snapped while typing; restore could never replace.
+- Form widths and input heights were not applied; actions were unreachable on touch devices; no mobile layout.
+
+### Changed
+- Development dummy data and the demo loader were removed; new accounts start clean.
+- Theme, accent and layout are per device; work hours, timer lengths and targets sync with the account.
+
+## [0.1.0]
+- Phase 1–2: Command Center, Tasks, Daily Planner with Auto Plan, Focus Room, Settings (local-only).

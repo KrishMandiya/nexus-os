@@ -1,9 +1,9 @@
 {
   "name": "nexus-os",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
-  "description": "NEXUS OS - a personal life operating system. Runs fully offline, all data stays local.",
+  "description": "NEXUS OS: a local-first personal productivity operating system with optional Firebase sync.",
   "scripts": {
     "dev": "vite",
     "build": "vite build",
@@ -45,5 +45,13 @@
   },
   "overrides": {
     "@grpc/grpc-js": "^1.14.3"
+  },
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/KrishMandiya/nexus-os.git"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }
