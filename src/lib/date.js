@@ -1,10 +1,5 @@
 /** Local-date helpers. All date keys are "YYYY-MM-DD" in the user's local timezone. */
 
-export const WEEKDAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
-export const MONTHS_SHORT = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-]
 
 export function dateKey(date = new Date()) {
   const d = date instanceof Date ? date : new Date(date)
@@ -51,17 +46,7 @@ export function startOfWeek(date = new Date()) {
   return d
 }
 
-export function endOfWeek(date = new Date()) {
-  return addDays(startOfWeek(date), 6)
-}
 
-export function isSameDay(a, b) {
-  return (
-    a.getFullYear() === b.getFullYear() &&
-    a.getMonth() === b.getMonth() &&
-    a.getDate() === b.getDate()
-  )
-}
 
 export function lastNDays(n, endDate = new Date()) {
   const out = []

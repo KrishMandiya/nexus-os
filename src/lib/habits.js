@@ -1,5 +1,5 @@
 import { db } from './db.js'
-import { addDaysKey, dateKey, diffDays, parseKey, todayKey } from './date.js'
+import { addDaysKey, parseKey, todayKey } from './date.js'
 import { uid } from './utils.js'
 
 /**
@@ -25,7 +25,6 @@ import { uid } from './utils.js'
  * completion to another day.
  */
 
-export const HABIT_ICONS = ['activity', 'book', 'droplet', 'dumbbell', 'brain', 'moon', 'sun', 'heart', 'pen', 'leaf', 'coffee', 'music', 'shield', 'star', 'code', 'wallet']
 export const HABIT_COLORS = ['#6366f1', '#8b5cf6', '#3b82f6', '#06b6d4', '#10b981', '#84cc16', '#f59e0b', '#f97316', '#f43f5e', '#ec4899']
 
 export const logId = (habitId, date) => `${habitId}_${date}`
@@ -394,10 +393,4 @@ export async function toggleHabitDay(habit, date, today = todayKey()) {
   return !done
 }
 
-export function daysBetween(fromKey, toKey) {
-  const out = []
-  for (let k = fromKey; k <= toKey; k = addDaysKey(k, 1)) out.push(k)
-  return out
-}
 
-export { dateKey, diffDays }

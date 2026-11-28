@@ -70,9 +70,6 @@ export function formatClock(seconds) {
   return h > 0 ? `${h}:${pad(m)}:${pad(sec)}` : `${pad(m)}:${pad(sec)}`
 }
 
-export function pluralize(count, singular, plural) {
-  return count === 1 ? singular : plural || `${singular}s`
-}
 
 export function sortBy(arr, fn) {
   return [...arr].sort((a, b) => {

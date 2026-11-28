@@ -1,4 +1,3 @@
-import { PRIORITY_WEIGHT } from './db.js'
 import { habitsForToday, isDayDone, logsByDate } from './habits.js'
 import { dateKey, diffDays, lastNDays, startOfWeek, todayKey } from './date.js'
 
@@ -27,9 +26,6 @@ export function todaysTasks(tasks, today = todayKey()) {
   })
 }
 
-export function taskSortValue(t) {
-  return -(PRIORITY_WEIGHT[t.priority] || 2) * 1000000 + (t.due ? diffDays(t.due, todayKey()) * 1000 : 0)
-}
 
 export function sortByPriority(tasks) {
   return [...tasks].sort((a, b) => {

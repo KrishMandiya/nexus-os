@@ -116,42 +116,8 @@ export function EmptyState({ icon: Icon, title, description, action, compact = f
   )
 }
 
-export function Skeleton({ className }) {
-  return <div className={cn('skeleton', className)} />
-}
 
 export function Kbd({ children, className }) {
   return <kbd className={cn('kbd', className)}>{children}</kbd>
 }
 
-export function StatTile({ label, value, sub, icon: Icon, tone = 'neutral', className, onClick }) {
-  const Tag = onClick ? 'button' : 'div'
-  return (
-    <Tag
-      onClick={onClick}
-      className={cn(
-        'panel group relative overflow-hidden p-3.5 text-left',
-        onClick && 'cursor-pointer transition-colors duration-200 hover:border-accent/35',
-        className,
-      )}
-    >
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-2xs font-semibold uppercase tracking-[0.07em] text-muted">{label}</span>
-        {Icon && (
-          <span
-            className={cn(
-              'flex h-6 w-6 items-center justify-center rounded-md border transition-colors',
-              tone === 'accent'
-                ? 'border-accent/25 bg-accent-soft text-accent'
-                : 'hairline bg-line/[0.05] text-muted',
-            )}
-          >
-            <Icon size={13} strokeWidth={2.1} />
-          </span>
-        )}
-      </div>
-      <p className="mt-2 font-mono text-2xl font-semibold tracking-tight tabular-nums text-ink">{value}</p>
-      {sub && <p className="mt-1 text-2xs leading-snug text-muted">{sub}</p>}
-    </Tag>
-  )
-}

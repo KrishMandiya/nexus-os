@@ -35,7 +35,11 @@ const ambientState = {
 let snapshot = { ...ambientState }
 
 function persist() {
-  window.localStorage.setItem(PREFS_KEY, JSON.stringify({ sound: ambientState.sound, volume: ambientState.volume }))
+  try {
+    window.localStorage.setItem(PREFS_KEY, JSON.stringify({ sound: ambientState.sound, volume: ambientState.volume }))
+  } catch {
+    /* storage unavailable — preference applies for this session */
+  }
 }
 
 function emit() {
@@ -149,9 +153,14 @@ function teardown() {
     setTimeout(() => {
       try {
         source.stop()
-        for (const x of extras) if (x.stop) x.stop()
+        for (const x of extras) {
+          if (x.stop) x.stop()
+          x.disconnect?.()
+        }
         source.disconnect()
         gain.disconnect()
+        // Nothing playing: suspend the audio context so no audio thread keeps running.
+        if (!nodes && ctx?.state === 'running') ctx.suspend().catch(() => {})
       } catch {
         /* already torn down */
       }

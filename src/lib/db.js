@@ -139,12 +139,6 @@ export async function setSetting(key, value) {
   await db.settings.put({ id: key, value })
 }
 
-export async function getAllSettings() {
-  const rows = await db.settings.toArray()
-  const out = {}
-  for (const row of rows) out[row.id] = row.value
-  return { ...DEFAULT_SETTINGS, ...out }
-}
 
 /* ------------------------------------------------------------------ */
 /* Tasks                                                               */
@@ -157,7 +151,6 @@ export const PRIORITIES = [
   { id: 'low', label: 'Low', weight: 1 },
 ]
 
-export const PRIORITY_WEIGHT = Object.fromEntries(PRIORITIES.map((p) => [p.id, p.weight]))
 
 /** Fields a task may carry. Anything else (UI-only helpers) is dropped on save. */
 const TASK_FIELDS = [

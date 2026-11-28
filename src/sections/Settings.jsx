@@ -485,12 +485,16 @@ function AccountPanel({ auth, status, accountId, busy, onBusy }) {
     await auth.signOut()
     if (removeLocal) {
       await deleteDatabase(name)
-      for (const key of [`nexus.focus.state.${accountId}`, `nexus.focus.pending.${accountId}`]) {
-        try {
-          window.localStorage.removeItem(key)
-        } catch {
-          /* storage unavailable */
+      try {
+        // Timer state for this account and any unsaved note/journal drafts.
+        const keys = [`nexus.focus.state.${accountId}`, `nexus.focus.pending.${accountId}`]
+        for (let i = 0; i < window.localStorage.length; i += 1) {
+          const k = window.localStorage.key(i)
+          if (k?.startsWith('nexus.draft.') || k?.startsWith('nexus.reminders.')) keys.push(k)
         }
+        keys.forEach((k) => window.localStorage.removeItem(k))
+      } catch {
+        /* storage unavailable */
       }
     }
   }

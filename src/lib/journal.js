@@ -27,9 +27,6 @@ export const PROMPTS = [
   { id: 'tomorrow', label: 'Focus for tomorrow' },
 ]
 
-export function emptyEntry(date) {
-  return { id: date, date, title: '', content: '', mood: null, tags: [], category: '', prompts: {} }
-}
 
 export function hasContent(e) {
   return Boolean(e && (e.title?.trim() || e.content?.trim() || e.mood || (e.tags || []).length || Object.values(e.prompts || {}).some((v) => String(v || '').trim())))

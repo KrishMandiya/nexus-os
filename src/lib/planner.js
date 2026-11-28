@@ -149,9 +149,6 @@ export function estimateOf(task) {
   return est > 0 ? est : DEFAULT_BLOCK_MIN
 }
 
-export function isScheduledOn(blocks, task, key) {
-  return blocksForDate(blocks, key).some((b) => b.kind === 'task' && b.taskId === task.id)
-}
 
 /** Minutes of a non-recurring task already covered by task blocks on any date. */
 export function scheduledMinutesFor(blocks, taskId) {

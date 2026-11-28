@@ -34,6 +34,3 @@ export function PanelHeader({ title, subtitle, icon: Icon, action, className }) 
   )
 }
 
-export function Divider({ className }) {
-  return <div className={cn('h-px w-full bg-line/10', className)} />
-}
