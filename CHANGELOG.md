@@ -11,6 +11,7 @@ Fixes from a full manual test pass with real data, plus security hardening.
 - Optional Firebase App Check (reCAPTCHA v3), off unless a site key is configured.
 
 ### Fixed
+- A partly scheduled task showed its full estimate in Unscheduled, and dragging it onto the timeline created a block for the whole estimate instead of the time still left.
 - Repeating tasks stayed in Unscheduled after being planned, were scheduled only once by Auto Plan, showed as overdue, and completing one day completed the whole series.
 - Reopening a task in Command Center or Tasks left its planner block crossed out.
 - Analytics and the weekly chart ignored repeating-task completions; the weekday chart counted archived tasks.

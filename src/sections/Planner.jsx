@@ -32,6 +32,7 @@ import {
   formatMin,
   isBlockDone,
   planRange,
+  remainingMinutes,
   snap,
   uncompleteBlock,
   viewBounds,
@@ -315,6 +316,9 @@ export default function Planner({ param, onNavigate }) {
 
   /* ---------------- native dnd from the unscheduled list ---------------- */
 
+  // Minutes still to schedule for a task (its estimate minus blocks already planned).
+  const minutesLeft = (t) => remainingMinutes(t, blocks, date) || estimateOf(t)
+
   const onGridDragOver = (e) => {
     const meta = dragMetaRef.current
     if (!meta) return
@@ -328,7 +332,7 @@ export default function Planner({ param, onNavigate }) {
       if (b) setPreview({ id: b.id, startMin: target, endMin: target + (b.endMin - b.startMin) })
     } else if (meta.type === 'task') {
       const t = taskMap.get(meta.taskId)
-      const dur = t ? estimateOf(t) : 30
+      const dur = t ? minutesLeft(t) : 30
       const bd = bounds
       const startMin = Math.max(bd.start, Math.min(target, bd.end - dur))
       setPreview({ id: `task-${meta.taskId}`, startMin, endMin: startMin + dur })
@@ -347,7 +351,7 @@ export default function Planner({ param, onNavigate }) {
     if (raw === null) return
     const t = taskMap.get(meta.taskId)
     if (!t) return
-    const duration = estimateOf(t)
+    const duration = minutesLeft(t)
     const target = snap(raw - (meta.grabMin ?? 0))
     const startMin = Math.max(bounds.start, Math.min(target, bounds.end - duration))
     const placed = { id: null, startMin, endMin: startMin + duration }
@@ -783,7 +787,10 @@ export default function Planner({ param, onNavigate }) {
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-2xs font-medium text-ink">{t.title}</p>
                           <p className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-[0.625rem] text-faint">
-                            <span>{estimateOf(t)}m{t.estimateMinutes ? '' : ' (default)'}</span>
+                            <span>
+                              {minutesLeft(t)}m{t.estimateMinutes ? '' : ' (default)'}
+                              {minutesLeft(t) < estimateOf(t) && <> left of {estimateOf(t)}m</>}
+                            </span>
                             {t.due && !t.recurrence?.freq && <Badge tone={t.due <= today ? 'danger' : 'neutral'}>{dueLabel(t.due, today)}</Badge>}
                             {t.recurrence?.freq && <Badge tone="accent" icon={Repeat}>{t.recurrence.freq}</Badge>}
                           </p>
