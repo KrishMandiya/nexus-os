@@ -46,6 +46,9 @@ const dateKey = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v)
 const optDate = (v) => v == null || dateKey(v)
 const num = (v) => typeof v === 'number' && Number.isFinite(v)
 const optNum = (v) => v == null || num(v)
+// Ids the app creates (UUIDs, dates, `<habitId>_<date>`, setting keys) only use
+// these characters. Anything else (e.g. "/") is not a valid cloud document id.
+const validId = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,200}$/.test(v)
 
 /** Per-table record checks. Each returns an error string or null. */
 const CHECKS = {
@@ -96,7 +99,7 @@ export function validateBackup(payload) {
     const seen = new Set()
     clean[name] = []
     for (const row of rows) {
-      const problem = !isObj(row) || !str(row.id, 200) || !row.id ? 'record without a valid id' : seen.has(row.id) ? 'duplicate record id' : CHECKS[name](row)
+      const problem = !isObj(row) || !validId(row.id) ? 'record without a valid id' : seen.has(row.id) ? 'duplicate record id' : CHECKS[name](row)
       if (problem) {
         skipped += 1
         if (errors.length < 20) errors.push(`${name}: ${problem}`)

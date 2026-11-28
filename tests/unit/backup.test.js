@@ -30,6 +30,16 @@ describe('validateBackup', () => {
     expect(r.counts).toEqual({ tasks: 1, journal: 1 })
     expect(r.skipped).toBe(4)
   })
+
+  it('rejects ids that are not valid cloud document ids', () => {
+    const r = validateBackup({
+      app: 'NEXUS OS',
+      format: BACKUP_FORMAT,
+      data: { tasks: [{ id: 'ok-1', title: 'Fine' }, { id: '../escape', title: 'Bad' }, { id: 'a/b', title: 'Bad' }, { id: 7, title: 'Bad' }] },
+    })
+    expect(r.counts).toEqual({ tasks: 1 })
+    expect(r.skipped).toBe(3)
+  })
 })
 
 describe('export and restore', () => {
