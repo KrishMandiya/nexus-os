@@ -1,9 +1,10 @@
-import { Menu, Plus } from 'lucide-react'
+import { Download, Menu, Plus } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { SECTION_MAP } from '../../lib/nav.js'
 import { Button } from '../ui/Button.jsx'
 import { Kbd } from '../ui/Display.jsx'
 import SyncIndicator from './SyncIndicator.jsx'
+import { applyUpdate, useUpdateReady } from '../../lib/pwa.js'
 
 function useClock() {
   const [now, setNow] = useState(() => new Date())
@@ -17,6 +18,7 @@ function useClock() {
 export default function TopBar({ sectionId, onQuickAdd, onOpenNav, onNavigate }) {
   const section = SECTION_MAP[sectionId]
   const now = useClock()
+  const updateReady = useUpdateReady()
 
   return (
     <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center justify-between gap-3 border-b hairline bg-app/80 px-3 backdrop-blur-xl sm:px-5">
@@ -36,6 +38,11 @@ export default function TopBar({ sectionId, onQuickAdd, onOpenNav, onNavigate })
       </div>
 
       <div className="flex items-center gap-2 sm:gap-3">
+        {updateReady && (
+          <Button variant="subtleAccent" size="xs" onClick={applyUpdate} title="A new version of NEXUS OS is ready">
+            <Download size={12} /> <span className="hidden sm:inline">Update ready</span>
+          </Button>
+        )}
         <SyncIndicator onClick={() => onNavigate('settings', 'sync')} />
         <div className="hidden items-center gap-2 rounded-xl border hairline bg-surface/60 px-3 py-1.5 md:flex">
           <span className="font-mono text-[0.8125rem] font-semibold tabular-nums text-ink">

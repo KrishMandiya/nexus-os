@@ -127,14 +127,14 @@ export default function Analytics({ onNavigate }) {
 
           {/* Productivity */}
           <SectionTitle icon={CheckCircle2} title="Productivity" />
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5 [&>*]:min-w-0">
             <Tile label="Tasks completed" value={tasks.completed} sub={`${tasks.created} created`} />
             <Tile label="Completion rate" value={pct(tasks.completionRate)} sub={tasks.dueCount ? `of ${tasks.dueCount} tasks due in period` : 'no tasks were due'} />
             <Tile label="Pending now" value={tasks.pending} sub="active tasks" />
             <Tile label="Overdue now" value={tasks.overdue} sub="past due date" tone={tasks.overdue ? 'danger' : undefined} />
             <Tile label="Per day" value={(tasks.completed / days).toFixed(1)} sub="completed on average" />
           </div>
-          <div className="grid gap-4 lg:grid-cols-3">
+          <div className="grid gap-4 lg:grid-cols-3 [&>*]:min-w-0">
             <ChartCard
               className="lg:col-span-2"
               title="Tasks completed per day"
@@ -158,14 +158,14 @@ export default function Analytics({ onNavigate }) {
 
           {/* Focus */}
           <SectionTitle icon={Timer} title="Focus" />
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5 [&>*]:min-w-0">
             <Tile label="Total focus" value={formatMinutes(focus.totalMin)} sub={`${formatMinutes(focus.perDayAvgMin)} per day on average`} />
             <Tile label="Sessions" value={focus.sessions} sub={`longest ${formatMinutes(focus.longestMin)}`} />
             <Tile label="Average session" value={formatMinutes(focus.avgMin)} sub="recorded time" />
             <Tile label="Consistency" value={pct(focus.consistency)} sub={`${focus.activeDays} of ${days} days with focus`} />
             <Tile label="Peak hour" value={peakHour.minutes ? peakHour.label : '—'} sub={peakHour.minutes ? `${formatMinutes(peakHour.minutes)} in that hour` : 'no sessions'} />
           </div>
-          <div className="grid gap-4 lg:grid-cols-3">
+          <div className="grid gap-4 lg:grid-cols-3 [&>*]:min-w-0">
             <ChartCard
               className="lg:col-span-2"
               title="Focus minutes per day"
@@ -199,7 +199,7 @@ export default function Analytics({ onNavigate }) {
 
           {/* Habits */}
           <SectionTitle icon={Repeat2} title="Habits" />
-          <div className="grid gap-4 lg:grid-cols-3">
+          <div className="grid gap-4 lg:grid-cols-3 [&>*]:min-w-0">
             <Panel className="lg:col-span-1">
               <PanelHeader title="Consistency" subtitle="Scheduled check-ins completed" icon={Repeat2} />
               <div className="px-4 pb-4 pt-3">
@@ -242,7 +242,7 @@ export default function Analytics({ onNavigate }) {
 
           {/* Goals */}
           <SectionTitle icon={Target} title="Goals" />
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5 [&>*]:min-w-0">
             <Tile label="Active goals" value={goals.active} sub="in progress" />
             <Tile label="Completed" value={goals.completedInRange} sub="in this period" tone="ok" />
             <Tile label="Completion rate" value={pct(goals.completionRate)} sub="of all goals, all time" />
@@ -275,7 +275,7 @@ export default function Analytics({ onNavigate }) {
 
           {/* Time distribution */}
           <SectionTitle icon={PieChart} title="Time distribution" />
-          <div className="grid gap-4 lg:grid-cols-3">
+          <div className="grid gap-4 lg:grid-cols-3 [&>*]:min-w-0">
             <Distribution title="Recorded" subtitle="Focus sessions that happened" rows={view.distribution.recorded} colorOf={colorOf} />
             <Distribution title="Scheduled" subtitle="Time blocked on the planner" rows={view.distribution.scheduled} colorOf={colorOf} />
             <Distribution title="Estimated" subtitle="Estimates of tasks completed in period" rows={view.distribution.estimated} colorOf={colorOf} />
