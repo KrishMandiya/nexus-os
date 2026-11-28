@@ -2,6 +2,24 @@
 
 All notable changes to NEXUS OS.
 
+## [0.3.0] — 2026-11-29
+
+Fixes from a full manual test pass with real data, plus security hardening.
+
+### Added
+- Focus Room session history grouped by day (Today, Yesterday, dates) with daily totals, covering the last 30 days; the running session shows live and counts toward today's stats.
+- Optional Firebase App Check (reCAPTCHA v3), off unless a site key is configured.
+
+### Fixed
+- Repeating tasks stayed in Unscheduled after being planned, were scheduled only once by Auto Plan, showed as overdue, and completing one day completed the whole series.
+- Reopening a task in Command Center or Tasks left its planner block crossed out.
+- Analytics and the weekly chart ignored repeating-task completions; the weekday chart counted archived tasks.
+- The Focus Room timer was cut off on shorter screens.
+- Schedule from the task drawer did not open the planner form; new blocks defaulted to 30 minutes instead of the task's remaining time.
+- Habit weekday toggles could lose clicks; mobile pages could scroll sideways.
+- Backup restore now skips record ids that are not valid cloud document ids.
+- A clear message when sign-up is turned off in the Firebase console.
+
 ## [0.2.0] — 2026-11-28
 
 First open-source release. Phases 3–6 completed on top of the Phase 1–2 foundation.
