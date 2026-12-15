@@ -160,6 +160,84 @@ export function Markdown({ source, className = '' }) {
   return <div className={`space-y-3 text-[0.8125rem] leading-relaxed text-muted ${className}`}>{blocks}</div>
 }
 
+const LINK_CLASS =
+  'text-accent underline decoration-accent/40 underline-offset-2 [overflow-wrap:anywhere] hover:decoration-accent focus-visible:rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent/60'
+
+// A Markdown-style [label](url) link, or a bare http(s):// / www. address.
+const LINK_RE = /\[([^\]\n]+)\]\(([^)\s]+)\)|((?:https?:\/\/|www\.)[^\s<>"'`]+)/gi
+
+/**
+ * Trailing punctuation usually belongs to the sentence, not the address:
+ * "see https://a.com/x." or "(https://a.com/x)". Closing brackets are kept
+ * when the address itself opened them, e.g. Wikipedia's ..._(film).
+ */
+function trimUrl(raw) {
+  let url = raw
+  for (;;) {
+    const last = url.slice(-1)
+    if (/[.,;:!?'"*]/.test(last)) {
+      url = url.slice(0, -1)
+      continue
+    }
+    const pairs = { ')': '(', ']': '[', '}': '{' }
+    if (pairs[last]) {
+      const opens = url.split(pairs[last]).length - 1
+      const closes = url.split(last).length - 1
+      if (closes > opens) {
+        url = url.slice(0, -1)
+        continue
+      }
+    }
+    return url
+  }
+}
+
+/**
+ * Plain text with clickable links, for fields that are not full Markdown
+ * (task descriptions, goal descriptions). Everything else stays literal
+ * text, line breaks included, and is rendered as React text nodes — never
+ * as HTML. Only http(s) addresses become links; they open in a new tab.
+ */
+export function Linkify({ text }) {
+  const source = String(text || '')
+  const out = []
+  let last = 0
+  let i = 0
+  let m
+  LINK_RE.lastIndex = 0
+  while ((m = LINK_RE.exec(source))) {
+    let label
+    let href
+    let length = m[0].length
+    if (m[1] !== undefined) {
+      label = m[1]
+      href = safeUrl(m[2])
+    } else {
+      const raw = trimUrl(m[3])
+      length = raw.length
+      label = raw
+      href = safeUrl(/^www\./i.test(raw) ? `https://${raw}` : raw)
+    }
+    if (!href || href.startsWith('mailto:') || length === 0) continue
+    if (m.index > last) out.push(source.slice(last, m.index))
+    out.push(
+      <a
+        key={`l${i++}`}
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer nofollow"
+        className={LINK_CLASS}
+      >
+        {label}
+      </a>,
+    )
+    last = m.index + length
+    LINK_RE.lastIndex = last
+  }
+  if (last < source.length) out.push(source.slice(last))
+  return <>{out}</>
+}
+
 /** Plain-text excerpt (Markdown syntax stripped) for lists and search results. */
 export function excerpt(source, max = 160) {
   const text = String(source || '')

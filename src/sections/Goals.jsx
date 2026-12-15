@@ -6,6 +6,7 @@ import {
 import { useMemo, useState } from 'react'
 import { db, setTaskDone, updateTask } from '../lib/db.js'
 import { dueLabel, formatShortDate, todayKey } from '../lib/date.js'
+import { Linkify } from '../lib/markdown.jsx'
 import {
   addMilestone, computeGoalProgress, deadlineState, deleteGoal, deleteMilestone, goalMilestones, linkedTasks, recordMetric,
   reorderMilestones, setGoalStatus, setMilestoneDone, updateGoal, updateMilestone,
@@ -319,7 +320,11 @@ function GoalDetail({ goal, milestones, tasks, logs, goals, onNavigate }) {
           {goal.deadline ? ` · deadline ${formatShortDate(goal.deadline)}` : ' · no deadline'}
           {goal.completedAt && goal.status === 'completed' ? ` · completed ${new Date(goal.completedAt).toLocaleDateString()}` : ''}
         </p>
-        {goal.description && <p className="mt-3 whitespace-pre-wrap text-[0.8125rem] leading-relaxed text-muted">{goal.description}</p>}
+        {goal.description && (
+          <p className="mt-3 whitespace-pre-wrap text-[0.8125rem] leading-relaxed text-muted">
+            <Linkify text={goal.description} />
+          </p>
+        )}
 
         <div className="mt-4 flex items-baseline justify-between gap-2">
           <span className="font-mono text-3xl font-semibold tabular-nums text-ink">{Math.round(pct)}%</span>
