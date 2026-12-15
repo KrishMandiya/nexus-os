@@ -6,6 +6,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useLiveQuery } from 'dexie-react-hooks'
 import { addTask, db, deleteTask, setTaskDone, updateTask } from '../../lib/db.js'
 import { addDaysKey, dueLabel, formatLongDate, todayKey } from '../../lib/date.js'
+import { Linkify } from '../../lib/markdown.jsx'
 import { formatMin } from '../../lib/planner.js'
 import { PRIORITY_META, isTaskDone } from '../../lib/tasks.js'
 import { cn, formatMinutes } from '../../lib/utils.js'
@@ -181,7 +182,9 @@ export function TaskDrawerProvider({ children, navigate }) {
                 {task.notes ? (
                   <section>
                     <p className="text-2xs font-semibold uppercase tracking-[0.07em] text-muted">Description</p>
-                    <p className="mt-1.5 whitespace-pre-wrap text-[0.8125rem] leading-relaxed text-muted">{task.notes}</p>
+                    <p className="mt-1.5 whitespace-pre-wrap text-[0.8125rem] leading-relaxed text-muted">
+                      <Linkify text={task.notes} />
+                    </p>
                   </section>
                 ) : null}
 

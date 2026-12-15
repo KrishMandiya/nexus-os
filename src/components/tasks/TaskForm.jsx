@@ -284,7 +284,7 @@ export default function TaskForm({ open, onClose, task, defaults, categories = [
             </Field>
           </div>
 
-          <Field label="Notes" htmlFor="task-notes">
+          <Field label="Notes" htmlFor="task-notes" hint="Web addresses here open as links in the task details.">
             <Textarea
               id="task-notes"
               rows={3}
