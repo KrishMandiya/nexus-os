@@ -11,7 +11,7 @@
 | Module | What it does |
 | --- | --- |
 | **Command Center** | Your day at a glance: today's tasks, schedule, habits, focus time, goal progress, deadlines and a transparent rule-based daily score. Every number comes from your own records. |
-| **Tasks** | Priorities, due dates and times, estimates, categories, tags, subtasks, recurrence, goal links, search, filters and sorting. Natural-language quick add (`Draft report !high #Work friday ~90m`). |
+| **Tasks** | Priorities, due dates and times, estimates, categories, tags, subtasks, recurrence, goal links, search, filters and sorting. Web addresses in descriptions open as links. Natural-language quick add (`Draft report !high #Work friday ~90m`). |
 | **Daily Planner** | 24-hour, working-hours or custom timeline; drag, resize and snap time blocks; repeating blocks; conflict detection that never overwrites; **Auto Plan** that schedules tasks by priority, deadline and estimate across a 1/3/7-day horizon, explains every decision and re-checks conflicts before saving. |
 | **Focus Room** | Pomodoro (configurable lengths and cycles), custom timer and stopwatch; timestamp-based so it survives reloads; task association; synthesized ambient sounds; history and stats. |
 | **Habits** | Daily, specific-weekday and N-times-per-week habits; daily targets ("8 glasses"); streaks that respect rest days and pauses; weekly/monthly consistency; month calendar; pause, archive, reminders. |
@@ -38,7 +38,7 @@ React 18 · Vite 7 · Tailwind CSS 3 · Dexie 4 (IndexedDB) · Firebase Authenti
 
 ## Quick start
 
-Requirements: **Node.js 20+** and npm. (Java 11+ only if you want to run the Firebase emulators.)
+Requirements: **Node.js 20.19+ or 22.12+** (22 LTS recommended; `.nvmrc` is included for nvm/fnm) and npm. Java 11+ only if you want to run the Firebase emulators.
 
 ```bash
 git clone https://github.com/KrishMandiya/nexus-os.git
@@ -61,9 +61,12 @@ npm run dev:emulator     # terminal 2: app wired to the emulators
 **Option B — your own Firebase project:** follow [docs/FIREBASE_SETUP.md](docs/FIREBASE_SETUP.md) (about 10 minutes), then:
 
 ```bash
-cp .env.example .env.local   # fill in your web app config
+cp .env.example .env.local      # macOS / Linux / Git Bash
+copy .env.example .env.local    # Windows PowerShell or Command Prompt
 npm run dev
 ```
+
+Fill in `.env.local` with your web app config. It is git-ignored, so it never reaches GitHub.
 
 ## Scripts
 

@@ -2,6 +2,17 @@
 
 All notable changes to NEXUS OS.
 
+## [0.3.1] — 2026-12-15
+
+### Added
+- Web addresses in task and goal descriptions open as links (http/https only, in a new tab); a hint under the task Notes box says so.
+
+### Changed
+- Node.js requirement stated precisely (20.19+ or 22.12+, matching Vite); `.nvmrc` added; README covers the Windows copy command.
+
+### Security
+- Updated the transitive dependency websocket-driver to 0.8.3 (not part of the browser bundle).
+
 ## [0.3.0] — 2026-11-29
 
 Fixes from a full manual test pass with real data, plus security hardening.
