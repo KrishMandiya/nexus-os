@@ -11,7 +11,7 @@ npm install
 npm run dev            # local-only mode, no Firebase needed
 ```
 
-To work on accounts or sync, use the emulators (Java 11+ required):
+To work on accounts or sync, use the emulators (Java 21+ required):
 
 ```bash
 npm run emulators      # terminal 1

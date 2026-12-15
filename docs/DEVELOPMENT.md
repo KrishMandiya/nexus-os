@@ -1,5 +1,7 @@
 # NEXUS OS — Development Report
 
+> **History, not a guide.** This records the v0.2.0 rebuild (November 2026); numbers such as test counts are from that time. To install and run the app, see the [README](../README.md); for current changes, see the [CHANGELOG](../CHANGELOG.md).
+
 Records the state of the codebase when this work started, the decisions taken, and the verified status of every stage.
 
 Status meanings: **Done + tested** (verified by automated tests and/or real browser interaction) · **Done** (implemented, verification partial — stated) · **Partial** · **Not implemented** (reason given) · **Blocked** (external configuration needed).

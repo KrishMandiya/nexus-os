@@ -2,6 +2,14 @@
 
 All notable changes to NEXUS OS.
 
+## [Unreleased]
+
+### Changed
+- Docs: the Firebase emulators need Java 21+ (the docs said 11+); README gains a troubleshooting table, emulator tips, the `firebase login` step and a note on `npm install` warnings; the development report is marked as history.
+
+### Security
+- Refreshed development dependencies within their allowed versions (Firebase CLI 15.40, cross-spawn); nothing in the browser bundle changed.
+
 ## [0.3.1] — 2026-12-15
 
 ### Added

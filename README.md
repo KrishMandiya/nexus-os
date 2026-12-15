@@ -38,7 +38,7 @@ React 18 · Vite 7 · Tailwind CSS 3 · Dexie 4 (IndexedDB) · Firebase Authenti
 
 ## Quick start
 
-Requirements: **Node.js 20.19+ or 22.12+** (22 LTS recommended; `.nvmrc` is included for nvm/fnm) and npm. Java 11+ only if you want to run the Firebase emulators.
+Requirements: **Node.js 20.19+ or 22.12+** (22 LTS recommended; `.nvmrc` is included for nvm/fnm) and npm. Java 21+ (25 recommended) only if you want to run the Firebase emulators. Check what you have with `node -v` and `java -version`.
 
 ```bash
 git clone https://github.com/KrishMandiya/nexus-os.git
@@ -49,14 +49,18 @@ npm run dev
 
 Open http://localhost:5173. With no `.env.local` the app starts in local-only mode — everything works on that device.
 
+`npm install` may print warnings about vulnerabilities. They are in development tools (the Firebase CLI), not in the app your browser runs: `npm audit --omit=dev` reports 0. Don't run `npm audit fix --force`; it downgrades the Firebase CLI.
+
 ### Run with accounts and sync
 
 **Option A — local emulators (no Firebase account needed):**
 
 ```bash
-npm run emulators        # terminal 1: Auth + Firestore emulators (needs Java 11+)
+npm run emulators        # terminal 1: Auth + Firestore emulators (needs Java 21+)
 npm run dev:emulator     # terminal 2: app wired to the emulators
 ```
+
+Create an account on the sign-in screen; the emulators accept any email. The Emulator UI at http://localhost:4000 shows the users and data. Everything is wiped when you stop the emulators.
 
 **Option B — your own Firebase project:** follow [docs/FIREBASE_SETUP.md](docs/FIREBASE_SETUP.md) (about 10 minutes), then:
 
@@ -77,7 +81,8 @@ Fill in `.env.local` with your web app config. It is git-ignored, so it never re
 | `npm run build` | Production build into `dist/` (includes the generated service worker) |
 | `npm run preview` | Serve the production build locally |
 | `npm test` | Unit tests (sync engine, planner, habits, goals, analytics, markdown safety…) |
-| `npm run test:rules` | Firestore security-rules tests on the emulator (needs Java 11+) |
+| `npm run test:watch` | Unit tests in watch mode |
+| `npm run test:rules` | Firestore security-rules tests on the emulator (needs Java 21+) |
 | `npm run lint` | ESLint |
 | `npm run emulators` | Start the Auth and Firestore emulators |
 
@@ -86,11 +91,24 @@ Fill in `.env.local` with your web app config. It is git-ignored, so it never re
 The build output is a static site. Firebase Hosting is preconfigured (`firebase.json`, including security headers):
 
 ```bash
+npx firebase login                # once per computer
 npm run build
 npx firebase deploy --only hosting,firestore:rules --project <your-project-id>
 ```
 
 Any static host works if it serves `index.html` and the `sw.js` file without long-term caching. Always deploy `firestore.rules` to your project — the rules are what protect user data.
+
+## Troubleshooting
+
+| Problem | Fix |
+| --- | --- |
+| `npm install` warns `EBADENGINE`, or Vite fails to start | Your Node.js is too old. Install Node 22 LTS (or run `nvm use` in the project folder), delete `node_modules` and run `npm install` again. |
+| Windows PowerShell says "running scripts is disabled on this system" for `npm` or `npx` | Use Command Prompt instead, or run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once in PowerShell. |
+| `npm run emulators` says Java is missing or too old | Install a JDK, version 21 or newer (25 recommended), and open a new terminal. |
+| Port 5173 is already in use | Vite picks the next free port and prints it; open that address. |
+| The app shows "This device only" although you set up Firebase | `.env.local` is missing or incomplete, or the dev server was started before you saved it. Restart `npm run dev`. |
+
+Sign-in and sync problems are covered in [docs/FIREBASE_SETUP.md → Troubleshooting](docs/FIREBASE_SETUP.md#troubleshooting).
 
 ## Backup and restore
 
@@ -118,7 +136,7 @@ tests/
   e2e/             helper for manual cross-device checks against the emulators
 firestore.rules    security rules (deploy these!)
 build/             service-worker template
-docs/              architecture, sync design, Firebase setup, development report
+docs/              architecture, sync design, Firebase setup, development history
 ```
 
 ## Contributing

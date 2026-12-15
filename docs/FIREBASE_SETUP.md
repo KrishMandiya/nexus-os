@@ -33,7 +33,7 @@ These values are **not secrets** — they end up in every built page and only id
 ## 3. Enable Authentication
 
 1. **Build → Authentication → Get started**.
-2. **Sign-in method → Email/Password → Enable** (leave "Email link" off). Save.
+2. **Sign-in method → Email/Password → Enable** (leave "Email link" off). Save. (Or, after step 5's `firebase use`, run `npx firebase deploy --only auth`: `firebase.json` turns on Email/Password for you.)
 3. *(Optional)* **Google** → Enable, choose a support email, save. Then set `VITE_ENABLE_GOOGLE_SIGN_IN=true` in `.env.local`.
 4. **Settings → Authorized domains**: `localhost` is there by default. Add the domain you deploy to (e.g. `your-project.web.app` is added automatically when you use Firebase Hosting).
 5. *(Recommended)* **Settings → Password policy**: require at least 8 characters with letters and numbers (the app already enforces this on sign-up).
@@ -92,7 +92,7 @@ If reCAPTCHA cannot run (for example a strict ad blocker on localhost), register
 npm run test:rules
 ```
 
-runs 15 tests against the Firestore emulator (requires Java 11+): unauthenticated access, cross-user reads/writes/deletes, collection-group queries, stale writes, tombstones and per-collection validation must all be refused.
+runs 15 tests against the Firestore emulator (requires Java 21+): unauthenticated access, cross-user reads/writes/deletes, collection-group queries, stale writes, tombstones and per-collection validation must all be refused.
 
 ## Troubleshooting
 
