@@ -8,6 +8,8 @@ import {
   ChevronRight,
   Coffee,
   GripVertical,
+  Lock,
+  LockOpen,
   Play,
   Plus,
   Repeat,
@@ -185,9 +187,18 @@ export default function Planner({ param, onNavigate }) {
 
   /* ---------------- pointer drag & resize ---------------- */
 
+  // On touch screens a block only starts moving after a short press-and-hold,
+  // so a swipe that begins on a block scrolls the timeline instead of moving it.
+  const TOUCH_HOLD_MS = 350
+  const TOUCH_SLOP_PX = 8
+
   const endPointerSession = () => {
+    const session = dragRef.current
+    if (session?.holdTimer) clearTimeout(session.holdTimer)
     window.removeEventListener('pointermove', onPointerMove)
     window.removeEventListener('pointerup', onPointerUp)
+    window.removeEventListener('pointercancel', onPointerCancel)
+    window.removeEventListener('touchmove', blockTouchScroll)
     document.body.style.cursor = ''
     document.body.classList.remove('nexus-dragging')
   }
@@ -242,6 +253,20 @@ export default function Planner({ param, onNavigate }) {
     const list = effectiveRef.current || []
     const b = list.find((x) => x.id === session.id)
     if (!b) return
+    if (session.locked) {
+      // Locked blocks never move. Remember the attempt so the release isn't read as a
+      // click on the empty timeline; a plain tap still opens the block.
+      if (!session.moved && Math.abs(e.clientY - session.startY) > 3) {
+        session.moved = true
+        if (!session.touch) toast.info('This block is locked', { description: 'Unlock it to move or resize it.' })
+      }
+      return
+    }
+    if (session.touch && !session.armed) {
+      // Finger moved before the hold finished: this is a scroll, not a drag.
+      if (Math.abs(e.clientY - session.startY) > TOUCH_SLOP_PX) cancelPointer()
+      return
+    }
     if (!session.moved && Math.abs(e.clientY - session.startY) > 3) {
       session.moved = true
       setDragging(true)
@@ -268,10 +293,29 @@ export default function Planner({ param, onNavigate }) {
     setPreviewInvalid(conflictsWith(next, list).length > 0)
   }
 
+  // Stops scrolling while a touch drag is in progress.
+  function blockTouchScroll(e) {
+    if (dragRef.current?.armed && e.cancelable) e.preventDefault()
+  }
+
+  function cancelPointer() {
+    endPointerSession()
+    dragRef.current = null
+    previewRef.current = null
+    setPreview(null)
+    setPreviewInvalid(false)
+    setDragging(false)
+  }
+
+  // The browser took over the gesture (for example to scroll).
+  function onPointerCancel() {
+    cancelPointer()
+  }
+
   function onPointerUp() {
     const session = dragRef.current
-    dragRef.current = null
     endPointerSession()
+    dragRef.current = null
     const p = previewRef.current
     setPreview(null)
     setPreviewInvalid(false)
@@ -298,20 +342,47 @@ export default function Planner({ param, onNavigate }) {
 
   const startPointer = (e, b, mode) => {
     if (e.button !== 0) return
-    e.preventDefault()
+    if (dragRef.current) cancelPointer()
+    const touch = e.pointerType === 'touch'
+    // Leave touches alone so the browser can still scroll the timeline.
+    if (!touch) e.preventDefault()
     e.stopPropagation()
     const raw = minFromEvent(e.clientY)
-    dragRef.current = {
+    const session = {
       id: b.id,
       mode,
       startY: e.clientY,
       grabMin: mode === 'move' && raw !== null ? raw - b.startMin : (b.endMin - b.startMin) / 2,
       orig: { startMin: b.startMin, endMin: b.endMin },
       moved: false,
+      locked: !!b.locked,
+      touch,
+      armed: !touch,
+      holdTimer: null,
     }
+    if (touch && !session.locked) {
+      session.holdTimer = setTimeout(() => {
+        if (dragRef.current !== session) return
+        session.armed = true
+        navigator.vibrate?.(15)
+      }, TOUCH_HOLD_MS)
+      window.addEventListener('touchmove', blockTouchScroll, { passive: false })
+    }
+    dragRef.current = session
     previewRef.current = null
     window.addEventListener('pointermove', onPointerMove)
     window.addEventListener('pointerup', onPointerUp)
+    window.addEventListener('pointercancel', onPointerCancel)
+  }
+
+  const toggleLock = async (b) => {
+    try {
+      await updateBlock(b.id, { locked: !b.locked })
+      if (b.locked) toast.info('Block unlocked', { description: 'You can move and resize it again.' })
+      else toast.success(b.repeat ? 'Repeating block locked' : 'Block locked', { description: b.repeat ? 'Every repeat stays put until you unlock it.' : 'It stays put until you unlock it.' })
+    } catch (err) {
+      toast.error('Could not update the block', { description: err.message })
+    }
   }
 
   /* ---------------- native dnd from the unscheduled list ---------------- */
@@ -645,7 +716,8 @@ export default function Planner({ param, onNavigate }) {
                     transition={{ duration: 0.16 }}
                     onPointerDown={(e) => startPointer(e, b, 'move')}
                     className={cn(
-                      'group absolute z-10 cursor-grab touch-none overflow-hidden rounded-xl border px-2.5 text-left shadow-card transition-colors active:cursor-grabbing',
+                      'group absolute z-10 touch-pan-y overflow-hidden rounded-xl border px-2.5 text-left shadow-card transition-colors',
+                      b.locked ? 'cursor-pointer' : 'cursor-grab active:cursor-grabbing',
                       compact ? 'py-0.5' : 'py-1.5',
                       b.kind === 'task' && 'border-accent/25 bg-accent-soft',
                       b.kind === 'commitment' && 'border-info/25 bg-info/10',
@@ -660,14 +732,15 @@ export default function Planner({ param, onNavigate }) {
                       left: `calc(${b.lane * widthPct}% + 2px)`,
                       width: `calc(${widthPct}% - 6px)`,
                     }}
-                    title={`${blockTitle(b)} · ${fmt(startMin)}–${fmt(endMin)}`}
+                    title={`${blockTitle(b)} · ${fmt(startMin)}–${fmt(endMin)}${b.locked ? ' · locked' : ''}`}
                   >
                     <span className={cn('absolute inset-y-1 left-0 w-[3px] rounded-full', b.kind === 'task' ? PRIORITY_BAR[task?.priority || 'medium'] : b.kind === 'break' ? 'bg-ok' : 'bg-info')} />
                     <div className={cn('flex items-start gap-1.5 pl-1.5', compact && 'items-center')}>
-                      {!compact && <GripVertical size={11} className="mt-0.5 shrink-0 text-faint opacity-0 transition-opacity group-hover:opacity-100" />}
+                      {!compact && !b.locked && <GripVertical size={11} className="mt-0.5 shrink-0 text-faint opacity-0 transition-opacity group-hover:opacity-100" />}
                       <div className="min-w-0 flex-1">
                         {compact ? (
                           <p className={cn('truncate text-2xs font-semibold leading-[1.35rem]', b.kind === 'task' ? 'text-ink' : b.kind === 'break' ? 'text-ok' : 'text-info', done && 'line-through')}>
+                            {b.locked && <Lock size={9} className="mr-1 inline text-faint" aria-label="Locked" />}
                             {b.kind === 'break' && <Coffee size={10} className="mr-1 inline" />}
                             {blockTitle(b)}
                             {b.lanes === 1 && (
@@ -679,6 +752,7 @@ export default function Planner({ param, onNavigate }) {
                         ) : (
                           <>
                             <p className={cn('truncate text-2xs font-semibold leading-tight', b.kind === 'task' ? 'text-ink' : b.kind === 'break' ? 'text-ok' : 'text-info', done && 'line-through')}>
+                              {b.locked && <Lock size={9} className="mr-1 inline text-faint" aria-label="Locked" />}
                               {b.kind === 'break' && <Coffee size={10} className="mr-1 inline" />}
                               {blockTitle(b)}
                             </p>
@@ -696,6 +770,9 @@ export default function Planner({ param, onNavigate }) {
                             <Play size={11} />
                           </button>
                         )}
+                        <button type="button" title={b.locked ? 'Unlock block' : 'Lock block in place'} aria-label={b.locked ? 'Unlock block' : 'Lock block in place'} aria-pressed={!!b.locked} onClick={(e) => { e.stopPropagation(); toggleLock(b) }} className={cn('rounded p-0.5 hover:bg-line/10', b.locked ? 'text-accent' : 'text-faint hover:text-ink')}>
+                          {b.locked ? <Lock size={11} /> : <LockOpen size={11} />}
+                        </button>
                         <button type="button" title={done ? 'Mark not done' : 'Mark done'} aria-label={done ? 'Mark not done' : 'Mark done'} onClick={(e) => { e.stopPropagation(); toggleDone(b) }} className={cn('rounded p-0.5 hover:bg-line/10', done ? 'text-ok' : 'text-faint hover:text-ok')}>
                           {done ? <Undo2 size={11} /> : <Check size={11} />}
                         </button>
@@ -707,23 +784,27 @@ export default function Planner({ param, onNavigate }) {
                         </button>
                       </div>
                     </div>
-                    {/* resize handles */}
-                    <div
-                      role="separator"
-                      aria-label="Resize start time"
-                      onPointerDown={(e) => startPointer(e, b, 'top')}
-                      className="absolute inset-x-0 top-0 h-1.5 cursor-ns-resize opacity-0 transition-opacity group-hover:opacity-100"
-                    >
-                      <div className="mx-auto mt-0.5 h-0.5 w-6 rounded-full bg-line/40" />
-                    </div>
-                    <div
-                      role="separator"
-                      aria-label="Resize end time"
-                      onPointerDown={(e) => startPointer(e, b, 'bottom')}
-                      className="absolute inset-x-0 bottom-0 h-1.5 cursor-ns-resize opacity-0 transition-opacity group-hover:opacity-100"
-                    >
-                      <div className="mx-auto mt-0.5 h-0.5 w-6 rounded-full bg-line/40" />
-                    </div>
+                    {/* resize handles (hidden while locked) */}
+                    {!b.locked && (
+                      <>
+                        <div
+                          role="separator"
+                          aria-label="Resize start time"
+                          onPointerDown={(e) => startPointer(e, b, 'top')}
+                          className="absolute inset-x-0 top-0 h-1.5 cursor-ns-resize opacity-0 transition-opacity group-hover:opacity-100"
+                        >
+                          <div className="mx-auto mt-0.5 h-0.5 w-6 rounded-full bg-line/40" />
+                        </div>
+                        <div
+                          role="separator"
+                          aria-label="Resize end time"
+                          onPointerDown={(e) => startPointer(e, b, 'bottom')}
+                          className="absolute inset-x-0 bottom-0 h-1.5 cursor-ns-resize opacity-0 transition-opacity group-hover:opacity-100"
+                        >
+                          <div className="mx-auto mt-0.5 h-0.5 w-6 rounded-full bg-line/40" />
+                        </div>
+                      </>
+                    )}
                   </motion.div>
                 )
               })}

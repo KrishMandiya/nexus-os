@@ -2,6 +2,14 @@
 
 All notable changes to NEXUS OS.
 
+## [0.3.2] — 2026-12-27
+
+### Added
+- Lock a planner block in place with the lock icon on the block. A locked block can't be dragged or resized on the timeline until you unlock it; locking a repeating block locks every repeat.
+
+### Fixed
+- On touch screens, scrolling the timeline with a finger that started on a block moved the block. A block now only moves after a short press-and-hold; a quick swipe scrolls.
+
 ## [0.3.1] — 2026-12-15
 
 ### Added

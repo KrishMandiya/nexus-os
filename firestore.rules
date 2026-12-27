@@ -100,7 +100,7 @@ service cloud.firestore {
 
     function validTimeBlock(d) {
       return d.keys().hasOnly(meta().concat(['date', 'startMin', 'endMin', 'kind', 'taskId', 'title', 'notes', 'repeat',
-          'exceptDates', 'doneDates', 'done']))
+          'exceptDates', 'doneDates', 'done', 'locked']))
         && isDateKey(d.date)
         && d.startMin is int && d.endMin is int
         && d.startMin >= 0 && d.endMin <= 1440 && d.endMin > d.startMin
@@ -111,7 +111,8 @@ service cloud.firestore {
         && optIn(d, 'repeat', [null, 'daily', 'weekdays', 'weekly'])
         && optList(d, 'exceptDates', 5000)
         && optList(d, 'doneDates', 5000)
-        && optBool(d, 'done');
+        && optBool(d, 'done')
+        && optBool(d, 'locked');
     }
 
     function validFocusSession(d) {

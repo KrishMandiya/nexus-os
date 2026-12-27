@@ -12,7 +12,7 @@
 | --- | --- |
 | **Command Center** | Your day at a glance: today's tasks, schedule, habits, focus time, goal progress, deadlines and a transparent rule-based daily score. Every number comes from your own records. |
 | **Tasks** | Priorities, due dates and times, estimates, categories, tags, subtasks, recurrence, goal links, search, filters and sorting. Web addresses in descriptions open as links. Natural-language quick add (`Draft report !high #Work friday ~90m`). |
-| **Daily Planner** | 24-hour, working-hours or custom timeline; drag, resize and snap time blocks; repeating blocks; conflict detection that never overwrites; **Auto Plan** that schedules tasks by priority, deadline and estimate across a 1/3/7-day horizon, explains every decision and re-checks conflicts before saving. |
+| **Daily Planner** | 24-hour, working-hours or custom timeline; drag, resize and snap time blocks; lock a block in place; repeating blocks; conflict detection that never overwrites; **Auto Plan** that schedules tasks by priority, deadline and estimate across a 1/3/7-day horizon, explains every decision and re-checks conflicts before saving. |
 | **Focus Room** | Pomodoro (configurable lengths and cycles), custom timer and stopwatch; timestamp-based so it survives reloads; task association; synthesized ambient sounds; history and stats. |
 | **Habits** | Daily, specific-weekday and N-times-per-week habits; daily targets ("8 glasses"); streaks that respect rest days and pauses; weekly/monthly consistency; month calendar; pause, archive, reminders. |
 | **Goals & Missions** | Goals with milestones, linked tasks, measurable targets or manual progress; deadlines; full change history. |

@@ -287,7 +287,7 @@ export async function setTaskDone(id, done, onDate = todayKey()) {
 
 const BLOCK_FIELDS = [
   'id', 'date', 'startMin', 'endMin', 'kind', 'taskId', 'title', 'notes', 'repeat',
-  'exceptDates', 'doneDates', 'done', 'createdAt',
+  'exceptDates', 'doneDates', 'done', 'locked', 'createdAt',
 ]
 
 export function makeBlock(partial = {}) {
@@ -303,6 +303,7 @@ export function makeBlock(partial = {}) {
     exceptDates: [], // dates a repeating block skips
     doneDates: [], // completion dates for repeating blocks
     done: false,
+    locked: false, // a locked block can't be dragged or resized on the timeline
     createdAt: Date.now(),
     ...pick(partial, BLOCK_FIELDS),
     id: partial.id || uid(),

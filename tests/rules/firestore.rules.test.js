@@ -148,6 +148,8 @@ describe('validation', () => {
     await assertSucceeds(write('timeBlocks', 'b1', b))
     await assertFails(write('timeBlocks', 'b2', { ...b, id: 'b2', endMin: 1500 }))
     await assertFails(write('timeBlocks', 'b3', { ...b, id: 'b3', endMin: 500 }))
+    await assertSucceeds(write('timeBlocks', 'b4', { ...b, id: 'b4', locked: true }))
+    await assertFails(write('timeBlocks', 'b5', { ...b, id: 'b5', locked: 'yes' }))
   })
 
   it('accepts every collection the app writes', async () => {
