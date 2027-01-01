@@ -1,5 +1,4 @@
 import { useLiveQuery } from 'dexie-react-hooks'
-import { AnimatePresence, motion } from 'framer-motion'
 import {
   AlertTriangle,
   CalendarDays,
@@ -694,8 +693,11 @@ export default function Planner({ param, onNavigate }) {
               </div>
             )}
 
-            {/* blocks */}
-            <AnimatePresence initial={false}>
+            {/* blocks. Deliberately no enter/exit fade: a block that is deleted, or belongs
+                to another day, leaves the DOM at once, and a new one appears at once.
+                Those animations could stall (notably on phones), leaving invisible blocks
+                that still caught taps and acted on the previous day's work. */}
+            <div key={date} className="contents">
               {laidOut.map((b) => {
                 const pv = preview && String(preview.id) === String(b.id) ? preview : null
                 const startMin = pv ? pv.startMin : b.startMin
@@ -707,13 +709,8 @@ export default function Planner({ param, onNavigate }) {
                 const height = Math.max(MIN_BLOCK_PX, ((endMin - startMin) / 60) * HOUR_PX - 3)
                 const compact = height < COMPACT_BLOCK_PX
                 return (
-                  <motion.div
-                    key={`${b.id}-${date}`}
-                    layout={!dragging && !preview}
-                    initial={{ opacity: 0, scale: 0.98 }}
-                    animate={{ opacity: 1, scale: 1 }}
-                    exit={{ opacity: 0, scale: 0.98 }}
-                    transition={{ duration: 0.16 }}
+                  <div
+                    key={b.id}
                     onPointerDown={(e) => startPointer(e, b, 'move')}
                     className={cn(
                       'group absolute z-10 touch-pan-y overflow-hidden rounded-xl border px-2.5 text-left shadow-card transition-colors',
@@ -805,10 +802,10 @@ export default function Planner({ param, onNavigate }) {
                         </div>
                       </>
                     )}
-                  </motion.div>
+                  </div>
                 )
               })}
-            </AnimatePresence>
+            </div>
           </div>
         </div>
 

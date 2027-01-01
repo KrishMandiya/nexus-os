@@ -2,6 +2,11 @@
 
 All notable changes to NEXUS OS.
 
+## [0.3.4] — 2027-01-01
+
+### Fixed
+- Daily Planner: after moving to another day, the previous day's blocks could stay on the timeline invisibly (most often on phones) and catch taps, so tapping an empty slot edited or ticked the previous day's work. Blocks no longer use enter, exit or slide animations, so a block for another day, or one you delete, leaves the timeline at once.
+
 ## [0.3.3] — 2027-01-01
 
 ### Security
