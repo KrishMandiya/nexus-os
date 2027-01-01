@@ -2,6 +2,11 @@
 
 All notable changes to NEXUS OS.
 
+## [0.3.5] — 2027-01-01
+
+### Changed
+- Daily Planner on touch screens: the press-and-hold before a block starts moving is now 180 ms instead of 350 ms, so moving a block feels quicker. A quick swipe still scrolls the timeline.
+
 ## [0.3.4] — 2027-01-01
 
 ### Fixed

@@ -188,7 +188,7 @@ export default function Planner({ param, onNavigate }) {
 
   // On touch screens a block only starts moving after a short press-and-hold,
   // so a swipe that begins on a block scrolls the timeline instead of moving it.
-  const TOUCH_HOLD_MS = 350
+  const TOUCH_HOLD_MS = 180
   const TOUCH_SLOP_PX = 8
 
   const endPointerSession = () => {
