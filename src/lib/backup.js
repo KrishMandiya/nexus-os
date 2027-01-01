@@ -49,10 +49,37 @@ const optNum = (v) => v == null || num(v)
 // Ids the app creates (UUIDs, dates, `<habitId>_<date>`, setting keys) only use
 // these characters. Anything else (e.g. "/") is not a valid cloud document id.
 const validId = (v) => typeof v === 'string' && /^[A-Za-z0-9_-]{1,200}$/.test(v)
+const bool = (v) => typeof v === 'boolean'
+const int = (min, max) => (v) => Number.isInteger(v) && v >= min && v <= max
+const timeOfDay = (v) => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(v)
+
+/**
+ * Account settings (DEFAULT_SETTINGS in db.js) with the type and range the
+ * app's own inputs allow (sections/Settings.jsx, onboarding). The app uses
+ * these values as they are, so a restored file may not bring in other types
+ * or sizes. Keys this version does not know are not restored.
+ */
+const SETTING_VALUES = {
+  onboarded: bool,
+  userName: (v) => str(v, 200),
+  dailyFocusTargetMin: int(0, 960),
+  pomodoroMin: int(1, 180),
+  shortBreakMin: int(1, 60),
+  longBreakMin: int(1, 90),
+  longBreakEvery: int(2, 12),
+  autoStartBreaks: bool,
+  workStart: timeOfDay,
+  workEnd: timeOfDay,
+  hour12: bool,
+  weekStartsMonday: bool,
+  widgets: (v) => v === null || (isObj(v) && Object.keys(v).length <= 50 && Object.values(v).every(bool)),
+  habitRemindersEnabled: bool,
+  focusNotifications: bool,
+}
 
 /** Per-table record checks. Each returns an error string or null. */
 const CHECKS = {
-  settings: (r) => (str(r.id, 100) ? null : 'invalid setting key'),
+  settings: (r) => (!Object.hasOwn(SETTING_VALUES, r.id) ? 'unknown setting' : !SETTING_VALUES[r.id](r.value) ? 'setting with an invalid value' : null),
   tasks: (r) => (!str(r.title, 300) || !r.title.trim() ? 'task without a valid title' : !optDate(r.due) ? 'task with an invalid due date' : !optNum(r.estimateMinutes) ? 'task with an invalid estimate' : null),
   timeBlocks: (r) => (!dateKey(r.date) || !num(r.startMin) || !num(r.endMin) || r.endMin <= r.startMin ? 'time block with invalid times' : null),
   focusSessions: (r) => (!num(r.startedAt) || !num(r.endedAt) || !num(r.seconds) || r.seconds < 0 ? 'focus session with invalid times' : null),

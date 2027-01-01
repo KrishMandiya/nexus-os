@@ -19,6 +19,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { db } from '../lib/db.js'
 import { dateKey, formatTime, lastNDays, todayKey } from '../lib/date.js'
 import {
+  longBreakCycle,
   pauseFocus,
   resetFocus,
   resumeFocus,
@@ -195,7 +196,8 @@ export default function Focus() {
   const activeTasks = useMemo(() => (tasks || []).filter((t) => t.status === 'active' && !t.parentId), [tasks])
   const phaseMeta = PHASE_META[f.phase] || PHASE_META.focus
   const displaySec = f.mode === 'stopwatch' ? Math.floor(f.elapsedSec) : Math.ceil(f.remainingSec)
-  const cycleDone = f.completedFocus % settings.longBreakEvery
+  const cycleLength = longBreakCycle(settings.longBreakEvery)
+  const cycleDone = f.completedFocus % cycleLength
   const running = f.status !== 'idle'
   // A focus phase that is still running counts live; it is saved as a session when it ends.
   const liveSec = running && f.phase === 'focus' ? (f.mode === 'stopwatch' ? f.elapsedSec : f.focusedSec) : 0
@@ -347,11 +349,11 @@ export default function Focus() {
           {/* Pomodoro cycle dots */}
           {f.mode === 'pomodoro' && !zen && (
             <div className="flex items-center gap-1.5">
-              {Array.from({ length: settings.longBreakEvery }).map((_, i) => (
+              {Array.from({ length: cycleLength }).map((_, i) => (
                 <span
                   key={i}
                   className={cn('h-1.5 w-1.5 rounded-full transition-colors', i < cycleDone || (cycleDone === 0 && f.completedFocus > 0 && f.phase === 'longBreak') ? 'bg-accent' : 'bg-line/20')}
-                  title={`Pomodoro ${i + 1} of ${settings.longBreakEvery}`}
+                  title={`Pomodoro ${i + 1} of ${cycleLength}`}
                 />
               ))}
               <span className="ml-1.5 text-[0.625rem] text-faint">{f.completedFocus} pomodoro{f.completedFocus === 1 ? '' : 's'} this cycle</span>

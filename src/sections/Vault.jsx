@@ -10,6 +10,7 @@ import { entryText, matchesEntry } from '../lib/journal.js'
 import { discardDraft, readDraft, useAutosave } from '../lib/useAutosave.js'
 import { cn } from '../lib/utils.js'
 import { useToast } from '../store/ToastContext.jsx'
+import { useWorkspace } from '../store/WorkspaceContext.jsx'
 import { Badge, EmptyState } from '../components/ui/Display.jsx'
 import { Button } from '../components/ui/Button.jsx'
 import { Input, SegmentedControl, Select, Textarea } from '../components/ui/Field.jsx'
@@ -218,7 +219,9 @@ const sameNote = (a, b) => JSON.stringify(normalise(a)) === JSON.stringify(norma
 
 function NoteEditor({ note, categories, onNavigate }) {
   const toast = useToast()
-  const draftKey = `nexus.draft.note.${note.id}`
+  // Drafts are per account, so another account on this device is never offered this one.
+  const { accountId } = useWorkspace()
+  const draftKey = `nexus.draft.${accountId || 'local'}.note.${note.id}`
   const [mode, setMode] = useState(() => (note.body ? 'preview' : 'write'))
   const [confirm, setConfirm] = useState(null)
   const [draft, setDraft] = useState(() => {

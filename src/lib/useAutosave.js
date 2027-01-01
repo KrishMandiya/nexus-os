@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { db } from './db.js'
 
 /**
  * Debounced autosave for long-form editors (notes, journal).
@@ -27,6 +28,10 @@ export function useAutosave({ remote, toEditable, save, draftKey, delay = 900, i
   const saveRef = useRef(save)
   saveRef.current = save
   const savingRef = useRef(Promise.resolve())
+  // The account database this editor was opened on. A save that runs after it
+  // was closed or swapped for another account's (e.g. the unmount flush on
+  // sign-out) is refused and the draft is kept, so it never lands elsewhere.
+  const dbRef = useRef(db)
 
   const writeDraft = (v) => {
     if (!draftKey) return
@@ -53,6 +58,7 @@ export function useAutosave({ remote, toEditable, save, draftKey, delay = 900, i
     setStatus('saving')
     const run = savingRef.current.then(async () => {
       try {
+        if (db !== dbRef.current) throw new Error('Signed out before this could be saved.')
         await saveRef.current(snapshot)
         lastSavedRef.current = snapshot
         if (!dirtyRef.current) {

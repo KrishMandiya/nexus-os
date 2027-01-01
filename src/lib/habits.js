@@ -104,6 +104,134 @@ function weekSummary(habit, byDate, weekStart, today) {
 }
 
 /* ------------------------------------------------------------------ */
+/* Bounded calendar walks                                              */
+/* ------------------------------------------------------------------ */
+
+// The streak and consistency maths below walk the calendar. A habit can come
+// from a backup file or another device without passing validateHabit, so the
+// walks count days as whole numbers (never by comparing key strings), accept
+// only real 'YYYY-MM-DD' dates, and skip every stretch where nothing can change
+// (paused or archived time, days without a check-in). Their work grows with the
+// habit's own records, never with how long ago it started.
+
+const DAY_MS = 86400000
+
+/** 'YYYY-MM-DD' (years 1000–9999) → days since 1970-01-01, or null if it is not a real date. */
+function dayNumber(key) {
+  const m = typeof key === 'string' ? /^([1-9]\d{3})-(\d{2})-(\d{2})$/.exec(key) : null
+  if (!m) return null
+  const t = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]))
+  const d = new Date(t)
+  return d.getUTCMonth() === Number(m[2]) - 1 && d.getUTCDate() === Number(m[3]) ? t / DAY_MS : null
+}
+
+const LAST_DAY = dayNumber('9999-12-31')
+
+/** Day number → the same 'YYYY-MM-DD' key dateKey gives for that calendar day. */
+function dayKey(n) {
+  const d = new Date(n * DAY_MS)
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`
+}
+
+/** 0 = Sunday, like Date#getDay (1970-01-01 was a Thursday). */
+const weekdayOf = (n) => (((n + 4) % 7) + 7) % 7
+
+const weekStartOf = (n, weekStartsMonday) => n - (weekStartsMonday ? (weekdayOf(n) + 6) % 7 : weekdayOf(n))
+
+/**
+ * What the walks need, checked once per call: start and today as day numbers,
+ * the weekdays the schedule can fall on, and the paused time (pauses plus the
+ * archived tail) merged into sorted [from, to) spans with open days between
+ * them. null when one of the habit's dates is not a real date — only a damaged
+ * or crafted record has one — and the maths then reports nothing for it.
+ */
+function walkPlan(habit, today) {
+  const start = dayNumber(habit.startDate)
+  const end = dayNumber(today)
+  const ranges = habit.pausedRanges || []
+  if (start == null || end == null || !Array.isArray(ranges)) return null
+  const s = habit.schedule || { type: 'daily' }
+  const weekdays = [0, 1, 2, 3, 4, 5, 6].filter((d) => s.type !== 'days' || (s.days || []).includes(d))
+  const spans = ranges.map((r) => [dayNumber(r?.from), r?.to == null ? Infinity : dayNumber(r.to)])
+  if (habit.archivedAt) spans.push([dayNumber(habit.archivedAt), Infinity])
+  if (spans.some(([from, to]) => from == null || to == null)) return null
+  const paused = []
+  for (const [from, to] of spans.filter(([from, to]) => to > from).sort((a, b) => a[0] - b[0])) {
+    const last = paused[paused.length - 1]
+    if (last && from <= last[1]) last[1] = Math.max(last[1], to)
+    else paused.push([from, to])
+  }
+  return { start, end, weekdays, paused }
+}
+
+/** The paused span holding day n, or null (binary search). */
+function pausedAt(plan, n) {
+  let lo = 0
+  let hi = plan.paused.length - 1
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1
+    const [from, to] = plan.paused[mid]
+    if (n < from) hi = mid - 1
+    else if (n >= to) lo = mid + 1
+    else return plan.paused[mid]
+  }
+  return null
+}
+
+/** isScheduledDay on a day number. */
+const scheduledOn = (plan, n) => n >= plan.start && !pausedAt(plan, n) && plan.weekdays.includes(weekdayOf(n))
+
+/** The first day from n on that is not paused (Infinity if a pause never ends). */
+const openDayFrom = (plan, n) => pausedAt(plan, n)?.[1] ?? n
+
+/** The last day up to n that is not paused. */
+const openDayBefore = (plan, n) => {
+  const span = pausedAt(plan, n)
+  return span ? span[0] - 1 : n
+}
+
+/**
+ * Sorted day numbers in [from, to] (inside years 1000–9999) whose check-ins
+ * meet the target. Reads whichever is shorter: the days or the log.
+ */
+function doneDays(habit, byDate, from, to) {
+  const out = []
+  if (to - from < byDate.size) {
+    for (let n = from; n <= to; n += 1) if (isDayDone(habit, byDate, dayKey(n))) out.push(n)
+    return out
+  }
+  const fromKey = dayKey(from)
+  const toKey = dayKey(to)
+  for (const key of byDate.keys()) {
+    if (!(key >= fromKey && key <= toKey)) continue
+    const n = dayNumber(key)
+    if (n != null && isDayDone(habit, byDate, key)) out.push(n)
+  }
+  return out.sort((a, b) => a - b)
+}
+
+/** weekSummary on a day number. */
+function weekAt(plan, habit, byDate, weekStart) {
+  let eligible = 0
+  let done = 0
+  for (let n = weekStart; n < weekStart + 7; n += 1) {
+    if (!scheduledOn(plan, n)) continue
+    eligible += 1
+    if (isDayDone(habit, byDate, dayKey(n))) done += 1
+  }
+  const target = Math.min(Math.max(1, habit.schedule?.timesPerWeek || 1), eligible)
+  return { eligible, done, target, met: eligible > 0 && done >= target, inProgress: plan.end >= weekStart && plan.end <= weekStart + 6 }
+}
+
+/** How many days in [a, b] fall on one of `weekdays`. */
+function countWeekdays(weekdays, a, b) {
+  const days = b - a + 1
+  let count = Math.floor(days / 7) * weekdays.length
+  for (let i = 0; i < days % 7; i += 1) if (weekdays.includes(weekdayOf(a + i))) count += 1
+  return count
+}
+
+/* ------------------------------------------------------------------ */
 /* Streaks                                                             */
 /* ------------------------------------------------------------------ */
 
@@ -116,27 +244,36 @@ function weekSummary(habit, byDate, weekStart, today) {
 export function currentStreak(habit, logs, today = todayKey(), weekStartsMonday = true) {
   const byDate = logsByDate(logs)
   if (!habit.startDate || today < habit.startDate) return 0
+  const plan = walkPlan(habit, today)
+  if (!plan) return 0
   if (isWeekly(habit)) {
     let streak = 0
-    let week = weekStartKey(today, weekStartsMonday)
-    const firstWeek = weekStartKey(habit.startDate, weekStartsMonday)
+    let week = weekStartOf(plan.end, weekStartsMonday)
+    const firstWeek = weekStartOf(plan.start, weekStartsMonday)
     while (week >= firstWeek) {
-      const w = weekSummary(habit, byDate, week, today)
+      const w = weekAt(plan, habit, byDate, week)
       if (w.eligible === 0) {
-        week = addDaysKey(week, -7)
+        // Paused all week: step over the whole pause at once.
+        week = weekStartOf(openDayBefore(plan, week - 1), weekStartsMonday)
         continue
       }
       if (w.met) streak += 1
       else if (!w.inProgress) break
-      week = addDaysKey(week, -7)
+      week -= 7
     }
     return streak
   }
+  if (!plan.weekdays.length) return 0 // no day is ever scheduled
   let streak = 0
-  for (let key = today; key >= habit.startDate; key = addDaysKey(key, -1)) {
-    if (!isScheduledDay(habit, key)) continue
-    if (isDayDone(habit, byDate, key)) streak += 1
-    else if (key !== today) break
+  for (let n = plan.end; n >= plan.start; n -= 1) {
+    const span = pausedAt(plan, n)
+    if (span) {
+      n = span[0] // the loop then steps to the day before the pause
+      continue
+    }
+    if (!plan.weekdays.includes(weekdayOf(n))) continue
+    if (isDayDone(habit, byDate, dayKey(n))) streak += 1
+    else if (n !== plan.end) break
   }
   return streak
 }
@@ -144,21 +281,54 @@ export function currentStreak(habit, logs, today = todayKey(), weekStartsMonday 
 export function longestStreak(habit, logs, today = todayKey(), weekStartsMonday = true) {
   const byDate = logsByDate(logs)
   if (!habit.startDate || today < habit.startDate) return 0
+  const plan = walkPlan(habit, today)
+  if (!plan) return 0
+  // A weekly target also counts check-ins later in the current week.
+  const lastDay = isWeekly(habit) ? Math.min(weekStartOf(plan.end, weekStartsMonday) + 6, LAST_DAY) : plan.end
+  const done = doneDays(habit, byDate, plan.start, lastDay)
+  let next = 0
+  // With no run going, nothing changes before the next completed day: jump to it.
+  const nextDone = (n) => {
+    while (next < done.length && done[next] < n) next += 1
+    return next < done.length ? done[next] : null
+  }
   let best = 0
   let run = 0
   if (isWeekly(habit)) {
-    for (let week = weekStartKey(habit.startDate, weekStartsMonday); week <= today; week = addDaysKey(week, 7)) {
-      const w = weekSummary(habit, byDate, week, today)
-      if (w.eligible === 0) continue
+    for (let week = weekStartOf(plan.start, weekStartsMonday); week <= plan.end; week += 7) {
+      if (run === 0) {
+        const d = nextDone(week)
+        if (d == null) break
+        week = weekStartOf(d, weekStartsMonday)
+        if (week > plan.end) break
+      }
+      const w = weekAt(plan, habit, byDate, week)
+      if (w.eligible === 0) {
+        // Paused all week: step over the whole pause at once.
+        const open = openDayFrom(plan, week + 7)
+        if (open === Infinity) break
+        week = weekStartOf(open, weekStartsMonday) - 7
+        continue
+      }
       if (w.met) best = Math.max(best, (run += 1))
       else if (!w.inProgress) run = 0
     }
     return best
   }
-  for (let key = habit.startDate; key <= today; key = addDaysKey(key, 1)) {
-    if (!isScheduledDay(habit, key)) continue
-    if (isDayDone(habit, byDate, key)) best = Math.max(best, (run += 1))
-    else if (key !== today) run = 0
+  for (let n = plan.start; n <= plan.end; n += 1) {
+    if (run === 0) {
+      const d = nextDone(n)
+      if (d == null || d > plan.end) break
+      n = d
+    }
+    const span = pausedAt(plan, n)
+    if (span) {
+      n = span[1] - 1 // the loop then steps to the day the pause ends
+      continue
+    }
+    if (!plan.weekdays.includes(weekdayOf(n))) continue
+    if (isDayDone(habit, byDate, dayKey(n))) best = Math.max(best, (run += 1))
+    else if (n !== plan.end) run = 0
   }
   return best
 }
@@ -179,12 +349,30 @@ export function completionRate(habit, logs, fromKey, toKey, today = todayKey(), 
   const start = habit.startDate > fromKey ? habit.startDate : fromKey
   const end = toKey < today ? toKey : today
   if (!habit.startDate || end < start) return { done: 0, expected: 0, rate: null }
+  const plan = walkPlan(habit, today)
+  const s = dayNumber(start)
+  const e = dayNumber(end)
+  if (!plan || s == null || e == null) return { done: 0, expected: 0, rate: null }
 
   if (isWeekly(habit)) {
+    // Weeks holding the start, a pause edge, a check-in or today are summed one
+    // by one. Every other week in range is open all week with no check-in (its
+    // full target expected) or paused all week (nothing), so each run of them
+    // between two such weeks is counted in one step.
+    const first = weekStartOf(s, weekStartsMonday)
+    const last = weekStartOf(e, weekStartsMonday)
+    const checkIns = doneDays(habit, byDate, Math.max(first, plan.start), Math.min(last + 6, LAST_DAY))
+    const marks = [plan.start, plan.end, ...checkIns, ...plan.paused.flat()].filter(Number.isFinite)
+    const summed = [...new Set(marks.map((n) => weekStartOf(n, weekStartsMonday)))].filter((w) => w >= first && w <= last).sort((a, b) => a - b)
+    const fullTarget = Math.min(Math.max(1, habit.schedule?.timesPerWeek || 1), 7)
     let done = 0
     let expected = 0
-    for (let week = weekStartKey(start, weekStartsMonday); week <= end; week = addDaysKey(week, 7)) {
-      const w = weekSummary(habit, byDate, week, today)
+    let week = first
+    for (const ws of [...summed, last + 7]) {
+      if (ws > week && !pausedAt(plan, week)) expected += ((ws - week) / 7) * fullTarget
+      if (ws > last) break
+      week = ws + 7
+      const w = weekAt(plan, habit, byDate, ws)
       if (w.eligible === 0) continue
       const capped = Math.min(w.done, w.target)
       if (w.inProgress && !w.met) {
@@ -198,15 +386,20 @@ export function completionRate(habit, logs, fromKey, toKey, today = todayKey(), 
     return { done, expected, rate: expected ? done / expected : null }
   }
 
-  let done = 0
+  // Scheduled days in [s, e]: counted per open stretch between the pauses.
   let expected = 0
-  for (let key = start; key <= end; key = addDaysKey(key, 1)) {
-    if (!isScheduledDay(habit, key)) continue
-    const isDone = isDayDone(habit, byDate, key)
-    if (key === today && !isDone) continue
-    expected += 1
-    if (isDone) done += 1
+  let n = s
+  for (const [from, to] of plan.paused) {
+    if (to <= n) continue
+    if (from > e) break
+    if (from > n) expected += countWeekdays(plan.weekdays, n, from - 1)
+    n = to
+    if (n > e) break
   }
+  if (n <= e) expected += countWeekdays(plan.weekdays, n, e)
+  let done = 0
+  for (const d of doneDays(habit, byDate, s, e)) if (scheduledOn(plan, d)) done += 1
+  if (e === plan.end && scheduledOn(plan, e) && !isDayDone(habit, byDate, today)) expected -= 1 // today, not done yet
   return { done, expected, rate: expected ? done / expected : null }
 }
 

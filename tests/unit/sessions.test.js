@@ -18,4 +18,12 @@ describe('groupSessionsByDay', () => {
     expect(dayLabel(TODAY, TODAY)).toBe('Today')
     expect(dayLabel('2026-11-28', TODAY)).toBe('Yesterday')
   })
+
+  it('leaves out a session whose endedAt is outside the Date range instead of throwing', () => {
+    const bad = { id: 'fs_1', kind: 'focus', startedAt: 1, endedAt: 9e15, seconds: 60 }
+    const days = groupSessionsByDay([bad, s('b', TODAY, 9, 25)], TODAY)
+    expect(days.map((d) => d.key)).toEqual([TODAY])
+    expect(days[0].sessions.map((x) => x.id)).toEqual(['b'])
+    expect(dayLabel('NaN-NaN-NaN', TODAY)).toBe('')
+  })
 })

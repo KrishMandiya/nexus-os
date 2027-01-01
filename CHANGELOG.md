@@ -2,6 +2,16 @@
 
 All notable changes to NEXUS OS.
 
+## [0.3.3] — 2027-01-01
+
+### Security
+Fixes from a Claude Security scan. Each was reviewed by an independent verifier and a researcher looking for a way around it.
+- A habit with a malformed start, pause or archive date could make the streak and consistency maths loop forever and freeze the app. The maths now counts whole days and ignores dates that aren't real.
+- Restoring a backup checked only each setting's name. Setting values must now have the type and range the Settings page allows, and unknown settings are dropped.
+- Unsaved journal and note drafts were stored without an account id, so the next account on a shared browser could be offered them. Drafts are now kept per account.
+- A focus session with an impossible end time crashed the Focus Room. Such sessions are now skipped in the history.
+- An out-of-range "long break every" value could freeze the Focus Room. It is now kept between 2 and 12 wherever it is used.
+
 ## [0.3.2] — 2026-12-27
 
 ### Added

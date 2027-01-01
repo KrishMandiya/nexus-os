@@ -30,6 +30,18 @@ const DEFAULT_SETTINGS = {
   focusNotifications: true,
 }
 
+/**
+ * Pomodoros per long-break cycle, bounded to the range Settings allows (2-12).
+ * The stored value may come from a restored backup or another device, and the
+ * Focus Room renders one dot per pomodoro, so it must never be unbounded. Only
+ * number and string values are converted (that cannot throw); anything else,
+ * or a non-finite result, falls back to the default.
+ */
+export function longBreakCycle(value) {
+  const n = typeof value === 'number' ? value : typeof value === 'string' ? Number(value) : NaN
+  return Number.isFinite(n) ? Math.min(12, Math.max(2, Math.round(n))) : DEFAULT_SETTINGS.longBreakEvery
+}
+
 function defaultState() {
   return {
     v: 2,
@@ -372,6 +384,7 @@ export function onFocusError(cb) {
 export function configureFocus(next) {
   const prev = settings
   settings = { ...DEFAULT_SETTINGS, ...next }
+  settings.longBreakEvery = longBreakCycle(settings.longBreakEvery)
   const changed = ['pomodoroMin', 'shortBreakMin', 'longBreakMin', 'longBreakEvery'].some((k) => prev[k] !== settings[k])
   if (changed && state.status === 'idle' && state.mode === 'pomodoro') {
     state.durationSec = state.phase === 'focus' ? settings.pomodoroMin * 60 : breakSeconds(state.phase)

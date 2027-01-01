@@ -11,6 +11,7 @@ import { discardDraft, readDraft, useAutosave } from '../lib/useAutosave.js'
 import { cn } from '../lib/utils.js'
 import { useSettings } from '../store/SettingsContext.jsx'
 import { useToast } from '../store/ToastContext.jsx'
+import { useWorkspace } from '../store/WorkspaceContext.jsx'
 import { Badge } from '../components/ui/Display.jsx'
 import { Button } from '../components/ui/Button.jsx'
 import { Input, SegmentedControl, Select, Textarea } from '../components/ui/Field.jsx'
@@ -216,7 +217,9 @@ const sameEntry = (a, b) => JSON.stringify(normalise(a)) === JSON.stringify(norm
 
 function EntryEditor({ date, entry, tagSuggestions, onNavigate }) {
   const toast = useToast()
-  const draftKey = `nexus.draft.journal.${date}`
+  // Drafts are per account, so another account on this device is never offered this one.
+  const { accountId } = useWorkspace()
+  const draftKey = `nexus.draft.${accountId || 'local'}.journal.${date}`
   const [confirm, setConfirm] = useState(false)
   const [draft, setDraft] = useState(() => {
     const d = readDraft(draftKey)

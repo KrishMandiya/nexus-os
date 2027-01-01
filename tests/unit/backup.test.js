@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { addTask, deleteDatabase, openDatabase } from '../../src/lib/db.js'
+import { DEFAULT_SETTINGS, addTask, deleteDatabase, openDatabase } from '../../src/lib/db.js'
 import { BACKUP_FORMAT, eraseAllData, exportAllData, importBackup, validateBackup } from '../../src/lib/backup.js'
 import { markRemote } from '../../src/lib/sync/outbox.js'
 
@@ -39,6 +39,41 @@ describe('validateBackup', () => {
     })
     expect(r.counts).toEqual({ tasks: 1 })
     expect(r.skipped).toBe(3)
+  })
+
+  it('accepts every setting the app itself stores', () => {
+    const edited = { onboarded: true, userName: 'Sam', longBreakEvery: 12, workEnd: '17:30', widgets: { score: false, today: true } }
+    for (const values of [DEFAULT_SETTINGS, { ...DEFAULT_SETTINGS, ...edited }]) {
+      const settings = Object.entries(values).map(([id, value]) => ({ id, value }))
+      const r = validateBackup({ app: 'NEXUS OS', format: BACKUP_FORMAT, data: { settings } })
+      expect(r.skipped).toBe(0)
+      expect(r.counts.settings).toBe(Object.keys(DEFAULT_SETTINGS).length)
+    }
+  })
+
+  it('skips settings with values of the wrong type or range, and unknown settings', () => {
+    const r = validateBackup({
+      app: 'NEXUS OS',
+      format: BACKUP_FORMAT,
+      data: {
+        settings: [
+          { id: 'longBreakEvery', value: 100000000 },
+          { id: 'longBreakEvery', value: 6 },
+          { id: 'pomodoroMin', value: 2 ** 32 },
+          { id: 'shortBreakMin', value: 2.5 },
+          { id: 'longBreakMin', value: '15' },
+          { id: 'userName', value: 42 },
+          { id: 'workStart', value: 900 },
+          { id: 'workEnd', value: '25:00' },
+          { id: 'hour12', value: 'yes' },
+          { id: 'widgets', value: { score: 'off' } },
+          { id: 'somethingElse', value: 1 },
+        ],
+      },
+    })
+    expect(r.ok).toBe(true)
+    expect(r.clean.settings).toEqual([{ id: 'longBreakEvery', value: 6 }])
+    expect(r.skipped).toBe(10)
   })
 })
 

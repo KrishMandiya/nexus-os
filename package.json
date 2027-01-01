@@ -1,7 +1,7 @@
 {
   "name": "nexus-os",
   "private": true,
-  "version": "0.3.2",
+  "version": "0.3.3",
   "type": "module",
   "description": "NEXUS OS: a local-first personal productivity operating system with optional Firebase sync.",
   "scripts": {
